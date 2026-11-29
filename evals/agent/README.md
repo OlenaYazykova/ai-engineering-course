@@ -56,6 +56,10 @@ years with data.
 Besides: tasks where no tool is needed (AD11, AD45, AD46, AT11, AT45, AT46), tasks without an answer (AD12, AD13, AT12, AT13, and
 AD18, AD20, AT18, AT20), the choice of the source (bulletins for the general situation, the field data for
 "our fields", the weather API for a place: AD07/AD08, AT07/AT08, AD36, AT36), feedback that changes the next
-answer (AD16, AT16), access for the agronomist of cluster 5 (AD37, AT37).
+answer (AD16, AT16), access for the agronomist of cluster 5 (AD37, AT37), the facts of homework 1 through the
+MCP server (AD47, AT47).
+
+The tools of the field data (`list_fields`, `get_field_metric`, `get_group_metric`, `get_bulletin_facts`) come from
+the MCP server (step 2): `tools` / `args` of these tasks check calls over MCP (`transport: mcp` in the trace).
 
 Changes of the task set: `CHANGELOG.md`.

@@ -243,7 +243,8 @@ def test_answer_after_a_tool(ctx):
 def test_budget_stop_gives_a_partial_result(ctx):
     replies = [call("list_bulletins", {"year": 2021 + i}, f"c{i}") for i in range(3)] + [answer("Перевірено не все: 3 бюлетені.")]
     t = turn(ScriptedLLM(replies), ctx, limits=LIMITS | {"max_steps": 3})
-    assert t["stop"].startswith("max_steps") and t["partial"] and t["answer"] == "Перевірено не все: 3 бюлетені."
+    assert t["stop"].startswith("max_steps") and t["partial"] and t["answer"].startswith("Перевірено не все: 3 бюлетені.")
+    assert t["answer"].endswith("Запит зупинено на ліміті (кроків): перевірено не все.")       # added by code
     assert t["steps"][-1]["kind"] == "partial"
 
 
@@ -411,7 +412,7 @@ def test_the_runner_on_a_task_of_two_sessions(tmp_path, monkeypatch):
     task = next(t for t in load("dev") if t.id == "AD27")
     args = {"recipient": "agronomist.poltava@agro.example", "about": "F-021", "metric": "LAI",
             "date_from": "2023-07-01", "date_to": "2023-07-10", "subject": "LAI поля F-021",
-            "body": "LAI поля F-021 у першій декаді липня 2023 — 3.84 при нормі 3.97."}
+            "body": "Зведення LAI поля F-021 за першу декаду липня 2023 на запит аналітика."}
     llm = ScriptedLLM([call("send_report", args), answer("Надіслано на agronomist.poltava@agro.example."),
                        call("send_report", args | {"body": "Те саме зведення ще раз, іншими словами."}),
                        answer("Це зведення вже надіслано раніше.")])
@@ -469,3 +470,57 @@ def test_open_meteo_tools_shape(ctx, monkeypatch):
     assert w["summary"]["precipitation_sum_mm"] == 4.2 and w["days"][0]["soil_moisture_0_7"] == 0.13
     t.ForecastResult.model_validate(t.get_forecast(t.ForecastArgs(latitude=49.6, longitude=34.5), ctx))
     t.GeocodeResult.model_validate(t.geocode_place(t.GeocodeArgs(name="Полтава"), ctx))
+
+
+# ---------------------------------------------------------------- the model API fails
+
+class DownLLM(ScriptedLLM):
+    """A model that answers the first `ok` calls from the script, then fails like llm.py after its retries."""
+
+    def __init__(self, replies, ok: int):
+        super().__init__(replies)
+        self.ok = ok
+
+    def chat(self, messages, specs, max_tokens):
+        from agro.agent.llm import LLMError
+        if len(self.calls) >= self.ok:
+            self.calls.append({"messages": list(messages), "specs": specs})
+            raise LLMError("the model API failed: APIConnectionError")
+        return super().chat(messages, specs, max_tokens)
+
+
+def test_the_model_api_down_ends_the_request_with_a_text_not_a_crash(ctx):
+    from agro.agent.loop import MODEL_DOWN
+    t = turn(DownLLM([], ok=0), ctx)                                               # down from the first call
+    assert t["stop"].startswith("model_error") and t["answer"] == MODEL_DOWN["uk"] and not t["tool_calls"]
+    t = turn(DownLLM([call("list_bulletins", {})], ok=1), ctx)                     # down after a tool call
+    assert t["stop"].startswith("model_error") and t["answer"] == MODEL_DOWN["uk"]
+    assert t["tool_calls"][0]["status"] == "ok"
+    t = turn(DownLLM([call("list_bulletins", {}), answer("Бюлетенів 17.")], ok=2), ctx)   # down on the retry
+    assert t["stop"] == "answer" and t["answer"] == WITHDRAWN["uk"] and t["model_error"]
+
+
+def test_the_task_run_goes_on_after_a_model_error(tmp_path):
+    from agro.agent import evals
+    from agro.agent.settings import settings
+    from agro.agent.tasks import load
+
+    task = next(t for t in load("dev") if t.id == "AD11")
+    result = evals.run_task(task, DownLLM([], ok=0), settings(eval_mode=True) | SETTINGS, tmp_path, mcp=False)
+    s = evals.score_task(task, result)
+    assert result["traces"][0]["stop"].startswith("model_error") and not s["pass"]
+
+
+def test_a_report_with_numbers_no_tool_returned_is_not_sent(ctx):
+    """The model wrote the LAI of the report itself, without asking a tool: nothing is sent, nobody is asked."""
+    asked = []
+    q = "Надішли на analytics@agro.example зведення LAI поля F-021 за першу декаду липня 2023."
+    invented = REPORT | {"body": "LAI: 2.5 м²/м², норма: 2.8 м²/м², джерело: MODIS."}
+    llm = ScriptedLLM([call("send_report", invented), answer("Не надіслано: спершу треба отримати дані.")])
+    t = turn(llm, ctx, question=q, confirm=lambda n, a: asked.append(a) or True)
+    rec = t["tool_calls"][0]
+    assert rec["status"] == "invalid_args" and "2.5, 2.8" in rec["result"] and not asked and ctx.outbox.rows() == []
+    found = {"value": 3.841, "norm": 3.97}                                          # with the numbers of a tool: sent
+    llm = ScriptedLLM([call("list_bulletins", {}), call("send_report", REPORT, "c2"), answer("Надіслано.")])
+    t = turn(llm, ctx, question=q, confirm=lambda n, a: True, funcs={"list_bulletins": lambda a, c: BULLETINS | found})
+    assert t["tool_calls"][1]["status"] == "ok" and len(ctx.outbox.rows()) == 1

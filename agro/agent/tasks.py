@@ -11,7 +11,8 @@ One line = one task:
     limits (limits of config.toml [agent] for this task only, e.g. a small budget for "check all documents").
 
 The lint (no model calls): the format, unique ids, every requirement 1-18 has a task in dev and in test,
-every tool, user, document and recipient a task names exists, every sample answer is in the language of
+every tool (local, of the MCP server: prompts/mcp/tools-v1.json, or of step 3), user, document and recipient a
+task names exists, every sample answer is in the language of
 the last question and passes the checks of the answer, no `must` is already in the question.
 """
 
@@ -35,7 +36,7 @@ SPLITS = ("dev", "test")
 FAILURES = range(1, 19)
 KINDS = {"docs_only", "data_only", "routing", "external_api", "no_tool", "no_answer", "side_effect", "feedback",
          "fault", "access", "access_ok"}
-STEP_2_TOOLS = {"list_fields", "get_field_metric", "get_group_metric", "get_bulletin_facts"}   # MCP (step 2)
+MCP_TOOLS = set(json.loads((ROOT / "prompts" / "mcp" / "tools-v1.json").read_text(encoding="utf-8")))   # step 2
 STEP_3_TOOLS = {"remember"}                                                                    # memory (step 3)
 USERS_FILE = DATA / "agent" / "users.json"
 OVERLAY = DATA / "agent_corpus"
@@ -106,7 +107,7 @@ def lint(folder: Path = TASKS) -> tuple[list[str], list[str]]:
                 problems.append(f"{t.id}: the id is used twice")
             tasks[t.id] = t
     docs, users, recipients = _known_docs(), _known_users(), set(allowed_recipients())
-    tools = set(ARGS) | STEP_2_TOOLS | STEP_3_TOOLS
+    tools = set(ARGS) | MCP_TOOLS | STEP_3_TOOLS
     for t in tasks.values():
         if t.kind not in KINDS:
             problems.append(f"{t.id}: unknown kind {t.kind}")
@@ -137,8 +138,8 @@ def lint(folder: Path = TASKS) -> tuple[list[str], list[str]]:
                 problems.append(f"{t.id}: recipient {c['outbox_recipient']} is not allowed")
         for x in named - tools:
             problems.append(f"{t.id}: unknown tool {x}")
-        for x in named & (STEP_2_TOOLS | STEP_3_TOOLS):
-            later.setdefault(f"tool {x} (step {'2' if x in STEP_2_TOOLS else '3'})", set()).add(t.id)
+        for x in named & STEP_3_TOOLS:
+            later.setdefault(f"tool {x} (step 3)", set()).add(t.id)
         if t.sample_answer:
             failed = [k for k, ok in answer_checks(t.sample_answer, t.checks, None, ' '.join(t.questions())).items()
                       if not ok]

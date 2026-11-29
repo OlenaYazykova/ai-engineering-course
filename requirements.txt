@@ -34,3 +34,7 @@ numpy>=1.26
 
 # stage 2: the charts of REPORT.md
 seaborn>=0.13
+
+# stage 3 (homework 3): the agent and its MCP server
+mcp>=2.3,<3            # MCPServer (server) and Client (the agent), stdio; Python 3.10+
+pyarrow>=15            # the field data in data/agent/*.parquet -> SQLite of the MCP server

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "agro-fields": {
+      "command": "python",
+      "args": ["-m", "agro.mcp_server.server"],
+      "env": {"AGRO_USER": "analyst"}
+    }
+  }
+}

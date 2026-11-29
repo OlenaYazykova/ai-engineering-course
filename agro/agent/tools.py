@@ -12,8 +12,12 @@ None in the answer. The descriptions the model sees are not here: prompts/agent/
     get_forecast       the forecast for the next days at a point (Open-Meteo forecast)
     send_report        a side effect: a report to an allowed recipient (outbox.py)
 
+The tools of the field data live on the MCP server (agro/mcp_server/server.py, step 2): the agent gets
+them from the server (mcp_client.py), with their descriptions and schemas.
+
 Errors of a tool: ToolTimeout and ToolHTTPError (429 / 5xx are worth a retry of a read-only tool,
-other codes are not), Denied (no access, never retried), any other exception (a bug or bad data).
+other codes are not), Denied (no access, never retried), NotFound and InvalidArgs (answers of the MCP
+server), any other exception (a bug or bad data).
 """
 
 import csv
@@ -45,6 +49,14 @@ class ToolHTTPError(Exception):
 
 class Denied(Exception):
     """403: the user has no access. Not retried, not worked around."""
+
+
+class NotFound(Exception):
+    """404 of the MCP server: no such field, or no data for the period. Not retried."""
+
+
+class InvalidArgs(Exception):
+    """422 or a validation error of the MCP server: the arguments are checked on the server (step 2)."""
 
 
 @dataclass
@@ -387,4 +399,6 @@ SIDE_EFFECTS = {"send_report"}
 # arguments of a side effect that only the user may give: the agent asks for them, never guesses
 FROM_USER = {"send_report": ("recipient",)}              # change something outside the conversation: confirmed, never retried
 MAIN_FIELD = {"search_bulletins": "results", "list_bulletins": "bulletins", "geocode_place": "places",
-              "get_weather": "summary", "get_forecast": "days", "send_report": "id"}   # what FAULTS=schema breaks
+              "get_weather": "summary", "get_forecast": "days", "send_report": "id",
+              "list_fields": "fields", "get_field_metric": "value", "get_group_metric": "value",
+              "get_bulletin_facts": "bulletins"}   # what FAULTS=schema breaks (the last four: MCP tools)

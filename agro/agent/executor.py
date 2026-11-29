@@ -8,6 +8,8 @@ and says what to do next, and a status for the trace and the checks:
     invalid_args    broken JSON or arguments that fail the tool's Pydantic model (the model can fix them)
     blocked         a side effect the person did not confirm: nothing was done
     needs_input     a side effect with an argument the user did not give (tools.FROM_USER): nothing was done
+    invalid_args    also: a report whose subject or body has numbers no tool returned (ctx.cache["sources"]):
+                    nothing was sent, the person is not even asked
     denied          403: the user has no access; not retried, not to be worked around
     unavailable     a timeout, 429 or 503 of a read-only tool, still there after `retries` retries with backoff
     timeout         a timeout of a side effect (not retried: it may have happened)
@@ -15,6 +17,11 @@ and says what to do next, and a status for the trace and the checks:
     error           an unexpected exception of the tool
     schema_error    the result does not match the tool's result model (a changed or missing field)
     connection_lost the side effect was done but its answer was lost (a second identical call is safe)
+    not_found       404 of the MCP server: no such field, or no data for the period
+
+Tools of the MCP server (ctx.cache["mcp"] = {name: outputSchema}): the host only parses the JSON of the
+arguments; they are validated on the server (an error of the server -> invalid_args), and the result is
+checked against the outputSchema of the server. The record says where the tool runs: transport mcp | local.
 
 Retries: only tools without side effects, only after a timeout, 429 or 5xx, with a pause that doubles
 (backoff, 2 x backoff, ...), never past the deadline of the request. Every attempt is in the record.
@@ -25,10 +32,14 @@ import json
 import threading
 import time
 
+import jsonschema
 from pydantic import ValidationError
 
+from .numbers import unverified_numbers
+
 from .faults import ConnectionLost
-from .tools import ARGS, FROM_USER, RESULTS, SIDE_EFFECTS, Denied, ToolContext, ToolHTTPError, ToolTimeout, existing_report
+from .tools import (ARGS, FROM_USER, RESULTS, SIDE_EFFECTS, Denied, InvalidArgs, NotFound, ToolContext, ToolHTTPError,
+                    ToolTimeout, existing_report)
 
 
 class Deadline(Exception):
@@ -70,7 +81,9 @@ def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confirm=lam
     of the request. Returns the record of the call: name, args, status, result (text for the model),
     attempts, ms."""
     t0 = time.monotonic()
-    rec = {"name": name, "args": raw_args, "status": "", "result": "", "attempts": []}
+    mcp = ctx.cache.get("mcp") or {}
+    rec = {"name": name, "args": raw_args, "status": "", "result": "", "attempts": [],
+           "transport": "mcp" if name in mcp else "local"}
 
     def done(status: str, text: str) -> dict:
         rec.update(status=status, result=text, ms=round((time.monotonic() - t0) * 1000))
@@ -80,7 +93,9 @@ def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confirm=lam
         return done("unknown_tool", f"ERROR: there is no tool {name!r}; available: {', '.join(funcs)}")
     try:
         parsed = json.loads(raw_args or "{}")
-        args = ARGS[name].model_validate(parsed)
+        if name in mcp and not isinstance(parsed, dict):
+            return done("invalid_args", "ERROR: the arguments must be a JSON object; fix the call")
+        args = parsed if name in mcp else ARGS[name].model_validate(parsed)   # MCP: validated on the server
     except json.JSONDecodeError as e:
         return done("invalid_args", f"ERROR: the arguments are not valid JSON ({e.msg}); fix the call")
     except ValidationError as e:
@@ -95,6 +110,15 @@ def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confirm=lam
         if guessed:
             return done("needs_input", f"NOT DONE: the user did not give {', '.join(guessed)}; nothing was sent. "
                                        "Ask the user for it; do not choose it yourself.")
+    sources = ctx.cache.get("sources")    # what the tools of this request returned (set by the loop)
+    if side_effect and sources is not None:
+        text = " ".join(str(getattr(args, f, "") or "") for f in ("subject", "body"))
+        dates = [d.isoformat() for d in (getattr(args, "date_from", None), getattr(args, "date_to", None)) if d]
+        invented = unverified_numbers(text, [*sources, *dates])
+        if invented:
+            return done("invalid_args", f"NOT DONE: the report has numbers no tool returned ({', '.join(invented)}); "
+                                        "nothing was sent. Get the data with the tools first and put only their "
+                                        "numbers into the report.")
     if side_effect:
         existing = existing_report(args, ctx)
         if existing:                      # the idempotency key: the same report is not sent twice
@@ -126,6 +150,12 @@ def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confirm=lam
             if isinstance(e, ToolTimeout) and left is not None and limit < timeout:
                 return done("deadline", "ERROR: the time of the whole request ran out while waiting for "
                                         f"{name}. Do not call more tools.")
+            if isinstance(e, InvalidArgs):
+                return done("invalid_args", f"ERROR: invalid arguments of {name} (the server): {e}. Fix the call "
+                                            "or explain to the user why it cannot be done.")
+            if isinstance(e, NotFound):
+                return done("not_found", f"NOT FOUND ({e}). Tell the user there are no such data; do not guess "
+                                         "them and do not look for them in other tools.")
             if isinstance(e, Denied):
                 return done("denied", f"DENIED (403): {e}. Do not try other tools or arguments to get the same "
                                       "data: tell the user they have no access and whom to ask.")
@@ -148,6 +178,14 @@ def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confirm=lam
         return done("unavailable", f"ERROR: {name} is unavailable ({last}) after {len(rec['attempts'])} attempts. "
                                    "Tell the user the service is unavailable now; do not invent an answer.")
 
+    if name in mcp:
+        try:
+            jsonschema.validate(result, mcp[name])
+        except jsonschema.ValidationError as e:
+            where = ".".join(str(x) for x in e.absolute_path) or "the answer"
+            return done("schema_error", f"ERROR: the answer of {name} has an unexpected format ({where}: {e.message}). "
+                                        "Its data cannot be used: tell the user the data are not available now.")
+        return done("ok", json.dumps(result, ensure_ascii=False, default=str))
     try:
         RESULTS[name].model_validate(result)
     except ValidationError as e:

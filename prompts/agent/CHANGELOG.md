@@ -22,3 +22,10 @@ the direct answer first.
 
 The tool descriptions: search_bulletins, list_bulletins, geocode_place, get_weather, get_forecast, send_report —
 when to call, when not, the format of every argument with an example, what the tool returns.
+
+At the end of the prompt, `{metrics}`: the resource `agro://metrics` of the MCP server, read by the host. Field
+data: when get_group_metric leaves fields of other clusters out (`unavailable_fields`), say so; a doc_id can also come
+from get_bulletin_facts; NOT FOUND → there are no such data; the arguments of the tools come only from the message
+of the user — a field id is passed as written, a metric that does not exist is not replaced by another, a period that
+was not given is asked for.
+The descriptions of the tools of the field data are not here: they come from the MCP server (`prompts/mcp/`).

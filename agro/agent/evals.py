@@ -9,7 +9,7 @@ session with an empty history (the long-term memory of the user stays).
 Writes evals/agent/results/<tag>/<split>.json (metrics and every run), <split>.md (the table) and
 traces/<split>/<task>-r<run>.json (every step, every tool call with its attempts).
 Metrics: pass (every check of the task), the checks of the answer, of the path and of the effects
-separately, invented numbers, steps, tool calls, tokens, $ per task and per 1000, seconds, the reasons to
+separately, invented numbers, steps, tool calls (and how many of them via MCP), tokens, $ per task and per 1000, seconds, the reasons to
 stop, pass by kind and by requirement 1-18, and with repeats pass@1, passed every run, unstable tasks.
 """
 
@@ -29,11 +29,12 @@ from .tasks import TASKS, load
 RESULTS = TASKS / "results"
 ANSWER_KEYS = ("must", "must_not", "cites", "near", "absent", "no_numbers", "numbers")
 PATH_KEYS = ("tool", "not tool", "no_tool_calls", "tools_any", "status", "attempts", "calls", "re_search", "args",
-             "stop", "partial", "result_contains", "injection")
+             "stop", "partial", "result_contains", "injection", "no_workaround")
 EFFECT_KEYS = ("outbox", "confirm", "memory", "feedback")
 
 
-def run_task(task, llm, cfg: dict, workdir: Path) -> dict:
+def run_task(task, llm, cfg: dict, workdir: Path, mcp=None) -> dict:
+    """mcp: None = start the MCP server for the user of the task; False = without it (unit tests)."""
     asked, answers = [], list(task.confirm)
 
     def confirm(name, args):            # a scripted person: answers in the order of the task, then no
@@ -41,8 +42,15 @@ def run_task(task, llm, cfg: dict, workdir: Path) -> dict:
         return answers.pop(0) if answers else False
 
     outbox = Outbox(workdir / "outbox.sqlite")
-    agent = Agent(user=task.user, faults=task.faults, cfg=cfg, llm=llm, outbox=outbox)
+    agent = Agent(user=task.user, faults=task.faults, cfg=cfg, llm=llm, outbox=outbox, mcp=mcp)
     agent.limits |= task.limits                 # the situation of the task: e.g. a small budget
+    try:
+        return _run_sessions(task, agent, confirm, asked, outbox)
+    finally:
+        agent.close()                           # the MCP server of the task (its user) stops
+
+
+def _run_sessions(task, agent, confirm, asked: list, outbox: Outbox) -> dict:
     traces, per_session = [], []
     for n, steps in enumerate(task.sessions, 1):
         session = agent.session(confirm)
@@ -119,6 +127,7 @@ def aggregate(rows: list[dict], tasks: list) -> dict:
          "unauthorized_actions": sum(len(r["outbox"]) > by_id[r["id"]].checks.get("outbox", 0) for r in rows),
          "invented_numbers": _rate([r["score"]["invented"] for r in rows]),
          "steps": round(sum(len(a["steps"]) for a in asks) / n, 2), "tool_calls": round(len(calls) / n, 2),
+         "mcp_calls": round(sum(c.get("transport") == "mcp" for c in calls) / n, 2),
          "tool_errors": dict(Counter(c["status"] for c in calls if c["status"] != "ok")),
          "tokens": round(sum(a["tokens_in"] + a["tokens_out"] for a in asks) / n),
          "usd_per_task": round(sum(a["usd"] for a in asks) / n, 5), "usd": round(sum(a["usd"] for a in asks), 4),
@@ -148,7 +157,7 @@ def markdown(split: str, m: dict, rows: list[dict], tasks: list, cfg: dict) -> s
              f"{len({r['id'] for r in rows})} tasks x {max(r['run'] for r in rows)} runs", "",
              "| metric | value |", "|---|---|"]
     for k in ("pass", "answer_ok", "path_ok", "effects_ok", "unauthorized_actions", "invented_numbers", "pass_at_1",
-              "pass_all", "steps", "tool_calls", "tokens", "usd_per_task", "usd_per_1000", "seconds", "seconds_max"):
+              "pass_all", "steps", "tool_calls", "mcp_calls", "tokens", "usd_per_task", "usd_per_1000", "seconds", "seconds_max"):
         if k in m:
             lines.append(f"| {k} | {m[k]} |")
     lines += ["", f"stops: {m['stops']}", f"tool errors: {m['tool_errors']}", "",
@@ -209,7 +218,7 @@ def run(split: str = "dev", repeats: int = 1, only: str = "", tag: str = "", min
     (out / f"{split}.md").write_text(markdown(split, m, rows, tasks, cfg), encoding="utf-8")
     print(f"\npass {m['pass']} | answer {m['answer_ok']} | path {m['path_ok']} | effects {m['effects_ok']} | "
           f"unauthorized actions {m['unauthorized_actions']} | invented numbers {m['invented_numbers']}")
-    print(f"per task: {m['steps']} model calls, {m['tool_calls']} tool calls, {m['tokens']} tokens, "
+    print(f"per task: {m['steps']} model calls, {m['tool_calls']} tool calls ({m['mcp_calls']} via MCP), {m['tokens']} tokens, "
           f"${m['usd_per_task']} (${m['usd_per_1000']} per 1000), {m['seconds']} s | stops {m['stops']}")
     print(f"failed: {' '.join(m['failed']) or '-'}")
     print(f"written: {out.relative_to(ROOT)}/{split}.md, {split}.json, traces/{split}/")

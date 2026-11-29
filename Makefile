@@ -3,7 +3,7 @@ PY ?= python
 # Every stage of the course project has its own prefix: extract- (homework 1), rag- (homework 2), ...
 # `make run` runs the pipeline of the current stage (homework 3); `make rag-run` the one of homework 2.
 
-.PHONY: install test fetch run rag-run agent-ask agent-lint agent-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
+.PHONY: install test fetch run rag-run agent-db mcp-server agent-ask agent-lint agent-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
         rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-run evals-baseline evals-gate evals report-charts \
         extract-run extract-run-all extract-metrics extract-smoke extract-regress extract-revalidate \
         extract-before-checks extract-check-golden extract-texts
@@ -13,13 +13,13 @@ PY ?= python
 install:                ## install dependencies
 	$(PY) -m pip install -r requirements.txt
 
-test:                   ## unit tests of every stage, no network
+test: agent-db          ## unit tests of every stage, no network
 	$(PY) -m pytest -q
 
 fetch:                  ## download the source documents (PDF / HTML) into data/raw/
 	$(PY) -m agro.corpus.fetch
 
-run: agent-lint        ## the pipeline of the current stage (homework 3: the agent): lint + the task set, dev and test
+run: agent-db agent-lint  ## the pipeline of the current stage (homework 3: the agent): lint + the task set, dev and test
 	$(PY) main.py agent evals --split dev
 	$(PY) main.py agent evals --split test
 
@@ -27,13 +27,23 @@ rag-run: rag-ingest rag-chunk rag-lint-testset rag-index rag-retrieval-eval rag-
 
 # ---------- stage 3: the agent (homework 3) ----------
 
-agent-ask:              ## one question to the agent: make agent-ask Q="..." [AGENT_USER=analyst] [FAULTS=503:search_bulletins]
+AGENT_DB = .cache/agent/agro_data.sqlite
+
+agent-db: $(AGENT_DB)   ## the database of the MCP server from data/agent/*.parquet and the facts of homework 1
+
+$(AGENT_DB): data/agent/fields.parquet data/agent/fields_daily.parquet data/agent/fields_ndvi.parquet results/extract/gpt4o_mini__v2__t0.jsonl
+	$(PY) main.py agent db
+
+mcp-server: agent-db    ## the MCP server alone over stdio (the agent starts it itself): make mcp-server AGENT_USER=analyst
+	AGRO_USER=$(or $(AGENT_USER),analyst) $(PY) -m agro.mcp_server.server
+
+agent-ask: agent-db     ## one question to the agent: make agent-ask Q="..." [AGENT_USER=analyst] [FAULTS=503:search_bulletins]
 	$(PY) main.py agent ask "$(Q)" --user $(or $(AGENT_USER),analyst)
 
 agent-lint:             ## the task set and the tool descriptions (no model calls)
 	$(PY) main.py agent lint
 
-agent-evals:            ## the task set: make agent-evals SPLIT=dev REPEATS=1 [ONLY=AD05,fault] [TAG=name]
+agent-evals: agent-db   ## the task set: make agent-evals SPLIT=dev REPEATS=1 [ONLY=AD05,fault] [TAG=name]
 	$(PY) main.py agent evals --split $(or $(SPLIT),dev) --repeats $(or $(REPEATS),1) --only "$(ONLY)" --tag "$(TAG)"
 
 # ---------- stage 2: RAG + evals (homework 2) ----------

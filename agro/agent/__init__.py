@@ -10,6 +10,7 @@ Modules:
     outbox.py     the side effect: reports in a local SQLite outbox, allowed recipients, idempotency key
     faults.py     FAULTS=...: replaces a tool's answer by a timeout, 429, 503, a changed format, ...
     executor.py   one tool call: arguments, confirmation, timeout, retries, the result's schema; never raises
+    mcp_client.py the agent as an MCP client of agro/mcp_server/ (step 2): the tools of the field data over stdio
     llm.py        the chat model with tools (OpenRouter)
     loop.py       the agent loop: limits, the reason to stop, a partial result, the check of numbers
     numbers.py    numbers of an answer that no tool returned

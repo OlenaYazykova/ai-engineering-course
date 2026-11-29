@@ -6,18 +6,39 @@
 
 The model sees for every tool its name, the description and the JSON schema of the arguments, built from
 the Pydantic model of tools.ARGS with the descriptions of prompts/agent/tools-<version>.json.
+The tools of the field data come from the MCP server (step 2): Agent starts it for its user
+(mcp_client.py), takes the tools with their descriptions and schemas from tools/list and the resource
+agro://metrics into the system prompt ({metrics}); the numbers of the resource are thus in the sources
+of the check of numbers, like the rest of the prompt. If the server does not start, the agent works on with its
+own tools and the prompt says the field data are unavailable. Agent(mcp=False): only the local tools (unit tests).
 A session keeps the earlier questions and answers of one conversation (short-term memory); a new session
 starts empty.
 """
 
 import json
+import sys
 
 from .faults import parse as parse_faults, wrap
 from .llm import LLM
 from .loop import run_turn
+from .mcp_client import MCPTools
 from .outbox import Outbox
 from .settings import PROMPTS, settings as load_settings, today
 from .tools import ARGS, FUNCS, SIDE_EFFECTS, ToolContext
+
+
+MCP_DOWN = ("Дані полів компанії зараз недоступні: MCP-сервер не запустився ({error}). На питання про наші поля, "
+            "мехзагони чи кластери чесно скажи, що ці дані зараз недоступні; не бери замість них погоду чи бюлетені.")
+
+
+def start_mcp(user: str, cfg: dict) -> tuple["MCPTools | None", str | None]:
+    """The MCP server of the field data for this user; if it does not start (no database, a broken server),
+    the agent works on with its own tools and says the field data are unavailable: it does not crash."""
+    try:
+        return MCPTools(user, timeout=cfg["tool_timeout"]), None
+    except Exception as e:                # noqa: BLE001 - any failure of the start
+        print(f"MCP server of the field data did not start: {type(e).__name__}: {e}", file=sys.stderr)
+        return None, type(e).__name__
 
 
 def load_prompt(version: str, **values) -> str:
@@ -68,21 +89,36 @@ def tool_specs(descriptions: dict, names: list[str], args: dict = ARGS) -> list[
 
 class Agent:
     def __init__(self, user: str = "analyst", faults=None, autonomy: str = "confirm", eval_mode: bool = False,
-                 cfg: dict | None = None, llm=None, outbox: Outbox | None = None, disable: set[str] = frozenset()):
+                 cfg: dict | None = None, llm=None, outbox: Outbox | None = None, disable: set[str] = frozenset(),
+                 mcp: "MCPTools | bool | None" = None):
         self.cfg = cfg or load_settings(eval_mode)
         self.user = user
         self.faults = parse_faults(faults)
-        self.names = [n for n in FUNCS if n not in disable and not (autonomy == "read_only" and n in SIDE_EFFECTS)]
-        self.funcs = {n: wrap(FUNCS[n], n, self.faults, self.cfg["slow_seconds"]) for n in self.names}
-        self.specs = tool_specs(load_descriptions(self.cfg["tools"]), self.names)
-        self.system = load_prompt(self.cfg["system"], today=today(self.cfg), user=user)
+        local = [n for n in FUNCS if n not in disable and not (autonomy == "read_only" and n in SIDE_EFFECTS)]
+        self.mcp, self.mcp_error = (None, None) if mcp is False else (mcp, None) if mcp else start_mcp(user, self.cfg)
+        remote = [n for n in (self.mcp.names if self.mcp else []) if n not in disable]
+        self.names = local + remote
+        fns = {**{n: FUNCS[n] for n in local}, **{n: self.mcp.func(n) for n in remote}}
+        self.funcs = {n: wrap(fns[n], n, self.faults, self.cfg["slow_seconds"]) for n in self.names}
+        self.specs = tool_specs(load_descriptions(self.cfg["tools"]), local) + \
+            [s for s in (self.mcp.specs() if self.mcp else []) if s["function"]["name"] in remote]
+        self.system = load_prompt(self.cfg["system"], today=today(self.cfg), user=user,
+                                  metrics=self.mcp.metrics.strip() if self.mcp else
+                                  (MCP_DOWN.format(error=self.mcp_error) if self.mcp_error else ""))
         self.llm = llm or LLM(self.cfg["model_cfg"])
         self.ctx = ToolContext(user=user, settings=self.cfg, outbox=outbox or Outbox())
+        self.ctx.cache["mcp"] = {n: s for n, s in (self.mcp.output_schemas() if self.mcp else {}).items() if n in remote}
         self.limits = {k: self.cfg[k] for k in ("max_steps", "max_tool_calls", "max_tokens", "max_usd",
                                                 "max_seconds", "max_repeats")}
 
     def session(self, confirm=lambda name, args: False) -> "Session":
         return Session(self, confirm)
+
+    def close(self) -> None:
+        """Stops the MCP server of this agent."""
+        if self.mcp:
+            self.mcp.close()
+            self.mcp = None
 
 
 class Session:

@@ -27,6 +27,7 @@ Stage 3 (homework 3), the agent:
     python main.py agent ask "питання" [--user analyst] [--faults 503:search_bulletins]   # one question
     python main.py agent evals [--split dev|test] [--repeats 3] [--only AD05,fault] [--tag NAME]
     python main.py agent lint                                  # the task set and the tool descriptions
+    python main.py agent db                                    # the database of the MCP server (make agent-db)
 
 Stage 2, evals (homework 2, step 4):
     python main.py evals label-dump                            # answers to label by hand -> evals/calibration/
@@ -241,6 +242,7 @@ def add_agent(stages) -> None:
     e.add_argument("--tag", default="", help="results folder (default: latest)")
     e.add_argument("--min-pass", type=float, default=None, help="exit code 1 below it or after an unauthorized action")
     sub.add_parser("lint", help="the task set and the tool descriptions, no model calls")
+    sub.add_parser("db", help="the database of the MCP server from data/agent/*.parquet -> .cache/agent/")
 
 
 def run_agent(args) -> None:
@@ -253,6 +255,9 @@ def run_agent(args) -> None:
         run(args.split, args.repeats, args.only, args.tag, args.min_pass)
     elif args.cmd == "lint":
         cli.lint()
+    elif args.cmd == "db":
+        from agro.mcp_server.db import main as build_db
+        build_db()
 
 
 def main() -> None:

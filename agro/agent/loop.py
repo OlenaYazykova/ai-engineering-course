@@ -9,8 +9,11 @@ stop, written to the trace (`stop`):
     max_usd         cost
     max_seconds     wall time (also when the time runs out during a tool call)
     max_repeats     the same tool with the same arguments again and again
+    model_error     the model API failed after the retries of llm.py (network, 5xx, a refused key): the answer is
+                    a fixed text, the agent does not crash
 When a limit stops the agent, it does not just stop: one last call without tools turns what was found
-into a partial result that says what was not checked. For the time limit the tools get
+into a partial result, and code adds the line "stopped on the limit (...): not everything was checked" (the
+model is not trusted to say it). For the time limit the tools get
 max_seconds - partial_reserve seconds, so that this last call fits; if no tool returned anything by then,
 the answer is a fixed text.
 
@@ -33,12 +36,20 @@ import time
 from ..rag.answer import language
 from ..rag.verify import sentences, table_mismatches
 from .executor import execute
-from .llm import Reply, assistant_message
+from .llm import LLMError, Reply, assistant_message
 from .numbers import unverified_numbers
 
 LIMIT_KEYS = ("max_steps", "max_tool_calls", "max_tokens", "max_usd", "max_seconds", "max_repeats")
 TIMEOUT_TEXT = {"uk": "Не встиг отримати дані за відведений час. Спробуйте, будь ласка, пізніше.",
                 "en": "I could not get the data in the time available. Please try again later."}
+MODEL_DOWN = {"uk": "Модель зараз недоступна (помилка з'єднання з API моделі). Спробуйте, будь ласка, пізніше.",
+              "en": "The model is unavailable now (the connection to the model API failed). Please try again later."}
+PARTIAL_LINE = {"uk": "Запит зупинено на ліміті ({limit}): перевірено не все.",
+                "en": "The request stopped on a limit ({limit}): not everything was checked."}
+LIMIT_NAMES = {"uk": {"max_steps": "кроків", "max_tool_calls": "викликів інструментів", "max_tokens": "токенів",
+                      "max_usd": "бюджет", "max_seconds": "час", "max_repeats": "повторів"},
+               "en": {"max_steps": "steps", "max_tool_calls": "tool calls", "max_tokens": "tokens",
+                      "max_usd": "budget", "max_seconds": "time", "max_repeats": "repeats"}}
 WITHDRAWN = {"uk": "Не можу дати перевірену відповідь: частина чисел чи посилань не підтверджена інструментами.",
              "en": "I cannot give a checked answer: some numbers or citations are not confirmed by the tools."}
 PARTIAL_NOTE = ("СИСТЕМА: запит зупинено на ліміті ({reason}). Інструменти більше недоступні. Дай частковий "
@@ -86,7 +97,7 @@ def cited_doc_ids(answer: str) -> list[str]:
 def found_doc_ids(tool_calls: list[dict]) -> set[str]:
     ids = set()
     for c in tool_calls:
-        if c["name"] in ("search_bulletins", "list_bulletins") and c["status"] == "ok":
+        if c["name"] in ("search_bulletins", "list_bulletins", "get_bulletin_facts") and c["status"] == "ok":
             data = json.loads(c["result"])
             ids |= {r["doc_id"] for r in data.get("results", data.get("bulletins", []))}
     return ids
@@ -165,6 +176,7 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
     """One question of a session. history = the earlier user / assistant messages of the session.
     Returns the trace; trace["answer"] is the text for the user (never None)."""
     t0 = time.monotonic()
+    base_sources = [system, question, *(m["content"] for m in history if m["role"] == "user"), *(session_sources or [])]
     work = {**limits, "max_seconds": max(limits["max_seconds"] - partial_reserve, 0)}   # time for model + tools
     deadline = t0 + work["max_seconds"]
     messages = [{"role": "system", "content": system}, *history, {"role": "user", "content": question}]
@@ -185,7 +197,11 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
         if reason:
             stop = reason
             break
-        reply = llm.chat(messages, specs, max_tokens)
+        try:
+            reply = llm.chat(messages, specs, max_tokens)
+        except LLMError as e:                          # the model is down: stop, do not crash
+            stop = f"model_error: {e}"
+            break
         account(reply, "model")
         messages.append(assistant_message(reply))
         if not reply.tool_calls:
@@ -202,6 +218,7 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
                                             "result": "limit of tool calls", "attempts": [], "ms": 0,
                                             "step": len(trace["steps"])})
                 continue
+            ctx.cache["sources"] = base_sources + [c["result"] for c in trace["tool_calls"] if c["status"] == "ok"]
             rec = execute(call.name, call.arguments, funcs, ctx, confirm, deadline)
             rec["step"] = len(trace["steps"])
             trace["tool_calls"].append(rec)
@@ -211,17 +228,21 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
 
     lang = language(question)
     trace["stop"] = stop
-    if stop != "answer":
+    if stop.startswith("model_error"):
+        trace["answer"] = MODEL_DOWN[lang]
+    elif stop != "answer":
         if stop.startswith("max_seconds") and not any(c["status"] == "ok" for c in trace["tool_calls"]):
             trace["answer"] = TIMEOUT_TEXT[lang]
         else:
             note = {"role": "user", "content": PARTIAL_NOTE.format(reason=stop.split(":")[0])}
-            reply = llm.chat(messages + [note], None, partial_max_tokens)
-            account(reply, "partial")
-            trace["answer"], trace["partial"] = (reply.content or "").strip(), True
+            try:
+                reply = llm.chat(messages + [note], None, partial_max_tokens)
+                account(reply, "partial")
+                trace["answer"], trace["partial"] = (reply.content or "").strip(), True
+            except LLMError as e:
+                trace["answer"], trace["model_error"] = MODEL_DOWN[lang], str(e)
 
-    sources = [system, question, *(m["content"] for m in history if m["role"] == "user"), *(session_sources or []),
-               *(c["result"] for c in trace["tool_calls"] if c["status"] == "ok")]
+    sources = base_sources + [c["result"] for c in trace["tool_calls"] if c["status"] == "ok"]
     if stop == "answer" or trace["partial"]:
         calls = trace["tool_calls"] + (ctx.cache.get("session_calls") or [])
         first = answer_problems(trace["answer"], sources, calls, question)
@@ -236,8 +257,12 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
                 first["wrong_language"] and "відповідь не мовою питання: відповідай "
                 + ("англійською" if text_language(question) == "en" else "українською")) if x)
             note = {"role": "user", "content": RETRY_NOTE.format(problems=problems)}
-            reply = llm.chat(messages + [{"role": "assistant", "content": trace["answer"]}, note], None, max_tokens)
-            account(reply, "retry")
+            try:
+                reply = llm.chat(messages + [{"role": "assistant", "content": trace["answer"]}, note], None, max_tokens)
+                account(reply, "retry")
+            except LLMError as e:                      # no second try: the first answer is judged as it is
+                trace["model_error"] = str(e)
+                reply = Reply(trace["answer"])
             second = answer_problems(reply.content or "", sources, calls, question)
             trace["checks"]["second"] = second
             trace["first_answer"] = trace["answer"]
@@ -245,7 +270,10 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
                 trace["answer"], trace["checks"]["withdrawn"] = WITHDRAWN[lang], True
             else:
                 trace["answer"] = (reply.content or "").strip()
-    if not trace["checks"].get("withdrawn") and trace["answer"] != TIMEOUT_TEXT[lang]:
+    if trace["partial"] and not trace["checks"].get("withdrawn"):
+        limit = stop.split(":")[0]
+        trace["answer"] = f"{trace['answer']}\n\n{PARTIAL_LINE[lang].format(limit=LIMIT_NAMES[lang].get(limit, limit))}"
+    if not trace["checks"].get("withdrawn") and trace["answer"] not in (TIMEOUT_TEXT[lang], MODEL_DOWN[lang]):
         note = coverage_note(question, trace["answer"], trace["tool_calls"], lang)
         if note:
             trace["coverage"] = note

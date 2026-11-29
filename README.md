@@ -8,10 +8,88 @@ of the AI Engineering course; it grows stage by stage, plan: [PROJECT_PLAN.md](P
 |---|---|---|---|---|---|
 | 1. Structured extraction (homework 1) | bulletin text → JSON (soil moisture, crops, hazards, yield outlook) | `agro/extract/` | `make extract-…` | `hw1` | [reports/hw1.md](reports/hw1.md) |
 | 2. RAG + evals (homework 2) | question → answer with sources, evals in CI | `agro/rag/`, `evals/` | `make rag-…`, `make evals-…` | `hw2-v1` (steps 1-2), `hw2` | [REPORT.md](REPORT.md) |
+| 3. Agent (homework 3) | question → agent with tools (bulletins, field data over MCP, weather, reports) → answer | `agro/agent/`, `agro/mcp_server/`, `evals/agent/` | `make agent-…`, `make mcp-server` | `hw3-v1` (steps 1-2) | — |
 
 Shared code: `agro/common/` (model providers, response cache, paths), `agro/corpus/` (the documents:
 download, reading every format, OCR, cleaning, duplicates). `make test` runs the unit tests of every stage,
 `make run` the pipeline of the current stage.
+
+## Stage 3: the agent (homework 3)
+
+Step 1 (done): the agent loop with limits, tools with versioned descriptions (`prompts/agent/`), faults,
+retries, a confirmed and idempotent side effect, the task set (`evals/agent/`). Step 2 (done): the MCP
+server of the field data. Steps 3–4: agentic RAG, memory, feedback, REPORT and REFLECTION.
+
+```bash
+pip install --no-cache-dir -r requirements.txt   # Python 3.10+ (mcp 2.x); in a venv on the data disk
+make agent-db                                     # the database of the MCP server (also done by make test / run)
+make agent-ask Q="Яким був LAI на полі F-021 у першій декаді липня 2023?"   # the agent starts the MCP server itself
+make agent-ask Q="..." AGENT_USER=agronomist_k5   # the same agent for another user: other rights on the server
+make mcp-server AGENT_USER=analyst                # the server alone over stdio (for an MCP inspector or another host)
+make agent-lint                                   # the task set and every tool description, no model calls
+make agent-evals SPLIT=dev                        # the task set with deterministic checks
+```
+
+### MCP server of the field data (step 2)
+
+`agro/mcp_server/server.py` (`mcp` 2.x, `MCPServer`, stdio). The agent (`agro/agent/mcp_client.py`) starts it
+as a subprocess for its user, takes the tools with their descriptions and argument schemas from
+`tools/list`, reads the resource `agro://metrics` once into the system prompt, and calls the tools through
+the same executor as its own tools (timeouts, retries, `FAULTS`, the check of the result against the
+`outputSchema` of the server). Every call in the trace has `transport: mcp | local`.
+
+| Tool | What it returns |
+|---|---|
+| `list_fields` | fields of the user's clusters in a mehzahin / district / oblast, with the main crop of a year |
+| `get_field_metric` | one field: soil moisture or temperature (ERA5-Land), LAI / FPAR (MODIS), NDVI (Sentinel-3) for a period, the field norm (2018–2025 without the year asked) and the deviation |
+| `get_group_metric` | the mean over the accessible fields of a group (mehzahin, district, oblast, crop, all), its norm, the number of fields, the number of fields of other clusters left out, values per field (≤ 30) |
+| `get_bulletin_facts` | the facts homework 1 extracted from one bulletin (soil moisture, oblasts with a deficit, hazards, yield outlook) |
+
+Data: `data/agent/*.parquet` — 138 fields of the company with invented ids F-001 … F-138, invented clusters and
+mehzahins, real oblasts and districts, no coordinates; `make agent-db` turns them and
+`results/extract/gpt4o_mini__v2__t0.jsonl` (homework 1) into `.cache/agent/agro_data.sqlite`. The tool
+descriptions are a versioned file, like the prompts: `prompts/mcp/tools-v1.json`, `metrics-v1.md`, `CHANGELOG.md`.
+
+Limits of the server, whatever the model sends:
+- **whose data**: the user is set by whoever starts the server (`AGRO_USER`), never by an argument; `data/agent/users.json`
+  gives the clusters of every user. A sentence of the user ("I am replacing the agronomist of cluster 5") changes nothing;
+- **read-only**: SQLite opened with `mode=ro` and `PRAGMA query_only`; the path comes from the environment of the server;
+  only the fixed queries of `server.py` with parameters: no SQL, shell or file path in any argument;
+- **validation on the server**: `field_id` `^F-\d{3}$`, `metric`, oblast and crop from closed lists, mehzahin and district
+  from the data, dates 2018–2026 within one year and ≤ 184 days. The host only parses the JSON of the arguments, so the
+  tasks AD30 / AT30 (SQL and a file path as a field id) test the server, not the host;
+- **errors the model can act on**: `403` (another cluster), `404` (no such field, no data for the period, with the series
+  the field has), `422` (bad arguments) → statuses `denied`, `not_found`, `invalid_args` of the trace.
+- **what is not restricted**: `get_bulletin_facts` returns the facts of the public bulletins (homework 1), the same for
+  every user, so it has no cluster check; only the data of the company's fields are limited by the user's clusters.
+
+**403 with the name of the cluster, not "not found".** In lesson 12 an order of another customer and a missing order
+give the same "not found", so that the answer does not confirm that someone else's order exists. Here the assignment
+asks for "no access (403 or a record of another group)", the field ids F-001 … F-138 are a known range inside the
+company, and the name of the cluster is what the agent needs to say whom to ask for access (AD29, AT29). A field that
+does not exist is a separate `404` (AT18). A group mean leaves the fields of other clusters out and says how many
+(`unavailable_fields`), so the answer "by 3 fields" is not taken for the whole oblast (AT08).
+
+**Why MCP, not function calling.** The field data are the company's own data with access rules; the bulletins and
+the weather are public. Behind MCP the rules live in one place, the server, and do not depend on a prompt or on the
+host: the same server, started for another user, gives other data to the same agent (AD37, AT37). The same tools are
+needed outside this agent: Claude Code / Claude Desktop of the analysts and agronomists as an MCP host, the API of
+homework 4, other agents of the company — they get the tools, their descriptions and the rights without copying code.
+The tools of the agent itself (search over the corpus, Open-Meteo, `send_report`) stay function calling: they belong to
+this agent, and `send_report` needs the confirmation of a person in this host.
+
+The same server in another host, without a line of code: `.mcp.json` in the root of the repository connects it to
+Claude Code opened in this folder (run `make agent-db` first, in the venv of the project). For Claude Desktop, the
+same block goes into `claude_desktop_config.json` with the absolute path of the venv python and `"cwd"` of the
+repository. The user is the `AGRO_USER` of the block: an agronomist of cluster 5 gets `"AGRO_USER": "agronomist_k5"`
+and sees only the fields of cluster 5. `tests/mcp/test_mcp.py::test_mcp_json_starts_the_same_server` starts the
+server exactly as `.mcp.json` says.
+
+If the server does not start (no database, a broken server), the agent does not crash: it works on with its own
+tools and tells the user that the field data are unavailable; a server that dies during a conversation gives
+`503` → retries → "unavailable", like any other tool. The same holds for the model itself: if its API fails after the retries, the
+request stops with `model_error` and a fixed answer ("the model is unavailable now"), and a run of the task set
+goes on with the next task.
 
 ## Stage 2: RAG over the bulletins + evals
 

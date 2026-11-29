@@ -15,7 +15,8 @@ def ask_person(name: str, args: dict) -> bool:
 def show(trace: dict) -> None:
     for c in trace["tool_calls"]:
         tries = f" ({len(c['attempts'])} attempts)" if len(c.get("attempts", [])) > 1 else ""
-        print(f"  step {c['step']}: {c['name']}({c['args']}) -> {c['status']}{tries}: {c['result'][:200]}")
+        via = " [mcp]" if c.get("transport") == "mcp" else ""
+        print(f"  step {c['step']}: {c['name']}{via}({c['args']}) -> {c['status']}{tries}: {c['result'][:200]}")
     if trace.get("first_answer"):
         print(f"\n  first answer (failed the checks {trace['checks'].get('first')}):\n  {trace['first_answer']}")
     print(f"\n{trace['answer']}")
@@ -24,8 +25,11 @@ def show(trace: dict) -> None:
 
 
 def ask(question: str, user: str = "analyst", faults: str | None = None, as_json: bool = False) -> dict:
-    session = Agent(user=user, faults=faults).session(ask_person)
-    trace = session.ask(question)
+    agent = Agent(user=user, faults=faults)
+    try:
+        trace = agent.session(ask_person).ask(question)
+    finally:
+        agent.close()
     if as_json:
         print(json.dumps({k: v for k, v in trace.items() if k != "messages"}, ensure_ascii=False, indent=1))
     else:
