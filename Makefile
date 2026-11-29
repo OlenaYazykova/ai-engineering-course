@@ -1,9 +1,9 @@
 PY ?= python
 
 # Every stage of the course project has its own prefix: extract- (homework 1), rag- (homework 2), ...
-# `make run` runs the pipeline of the current stage.
+# `make run` runs the pipeline of the current stage (homework 3); `make rag-run` the one of homework 2.
 
-.PHONY: install test fetch run rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
+.PHONY: install test fetch run rag-run agent-ask agent-lint agent-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
         rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-run evals-baseline evals-gate evals report-charts \
         extract-run extract-run-all extract-metrics extract-smoke extract-regress extract-revalidate \
         extract-before-checks extract-check-golden extract-texts
@@ -19,7 +19,22 @@ test:                   ## unit tests of every stage, no network
 fetch:                  ## download the source documents (PDF / HTML) into data/raw/
 	$(PY) -m agro.corpus.fetch
 
-run: rag-ingest rag-chunk rag-lint-testset rag-index rag-retrieval-eval rag-threshold rag-answer-eval evals  ## the pipeline of the current stage (homework 2: RAG + evals)
+run: agent-lint        ## the pipeline of the current stage (homework 3: the agent): lint + the task set, dev and test
+	$(PY) main.py agent evals --split dev
+	$(PY) main.py agent evals --split test
+
+rag-run: rag-ingest rag-chunk rag-lint-testset rag-index rag-retrieval-eval rag-threshold rag-answer-eval evals  ## homework 2: RAG + evals
+
+# ---------- stage 3: the agent (homework 3) ----------
+
+agent-ask:              ## one question to the agent: make agent-ask Q="..." [AGENT_USER=analyst] [FAULTS=503:search_bulletins]
+	$(PY) main.py agent ask "$(Q)" --user $(or $(AGENT_USER),analyst)
+
+agent-lint:             ## the task set and the tool descriptions (no model calls)
+	$(PY) main.py agent lint
+
+agent-evals:            ## the task set: make agent-evals SPLIT=dev REPEATS=1 [ONLY=AD05,fault] [TAG=name]
+	$(PY) main.py agent evals --split $(or $(SPLIT),dev) --repeats $(or $(REPEATS),1) --only "$(ONLY)" --tag "$(TAG)"
 
 # ---------- stage 2: RAG + evals (homework 2) ----------
 

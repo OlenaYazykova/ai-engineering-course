@@ -127,3 +127,28 @@ judge_prompt = "v1"     # prompts/judge/<v>.txt (prompts/judge/CHANGELOG.md)
 judge_sampling = "t0"
 judge_max_tokens = 1200
 judge_cache = true      # replay identical T=0 requests from .cache/judge/
+
+[agent]
+# Homework 3: the agent (agro/agent/). The prompt and the tool descriptions: prompts/agent/ (CHANGELOG.md).
+model = "gpt4o_mini"
+system = "v1"            # prompts/agent/system-<v>.txt
+tools = "v1"             # prompts/agent/tools-<v>.json
+today = ""               # "" = the real date
+max_steps = 8            # model calls per request
+max_tool_calls = 12      # tool calls per request (a model may ask for several in one step)
+max_tokens = 40000       # input + output tokens per request
+max_usd = 0.02           # cost per request
+max_seconds = 150        # wall time per request
+max_repeats = 2          # the same tool with the same arguments
+tool_timeout = 20        # seconds for one tool call
+search_timeout = 120     # search_bulletins: the reranker on CPU (~40 s for a new question)
+retries = 2              # extra attempts of a read-only tool after a timeout, 429 or 503
+backoff = 1.0            # seconds before the first retry, doubled after each one
+answer_max_tokens = 700
+partial_max_tokens = 500 # the last call after a limit: a partial result from what was found
+partial_reserve_seconds = 20  # of max_seconds, kept for that call (tools and model get the rest)
+slow_seconds = 200       # FAULTS=slow: the tool answers after this many seconds (longer than max_seconds)
+
+[agent.eval]
+# The task runs (make agent-evals): shorter waits after a simulated failure.
+backoff = 0.2

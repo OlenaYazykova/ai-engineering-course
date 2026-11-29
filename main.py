@@ -23,6 +23,11 @@ Stage 2 (homework 2), RAG over the corpus:
     python main.py rag threshold [--split dev]                 # threshold of "not in the documents" (no model calls)
     python main.py rag answer-eval [--split dev] [--k 3 5 10]  # answers of the test set questions -> results/rag/
 
+Stage 3 (homework 3), the agent:
+    python main.py agent ask "питання" [--user analyst] [--faults 503:search_bulletins]   # one question
+    python main.py agent evals [--split dev|test] [--repeats 3] [--only AD05,fault] [--tag NAME]
+    python main.py agent lint                                  # the task set and the tool descriptions
+
 Stage 2, evals (homework 2, step 4):
     python main.py evals label-dump                            # answers to label by hand -> evals/calibration/
     python main.py evals label-load                            # the filled table -> evals/calibration/labels.jsonl
@@ -220,6 +225,36 @@ def run_evals(args) -> None:
         run_gate()
 
 
+def add_agent(stages) -> None:
+    """Stage 3 (homework 3): the agent with tools."""
+    a = stages.add_parser("agent", help="stage 3: the agent (homework 3)", description=add_agent.__doc__)
+    sub = a.add_subparsers(dest="cmd", required=True)
+    q = sub.add_parser("ask", help="one question; you confirm side effects in the terminal")
+    q.add_argument("question")
+    q.add_argument("--user", default="analyst")
+    q.add_argument("--faults", default=None, help="e.g. 503:search_bulletins,schema (default: $FAULTS)")
+    q.add_argument("--json", action="store_true", help="print the whole trace")
+    e = sub.add_parser("evals", help="the task set with deterministic checks -> evals/agent/results/")
+    e.add_argument("--split", default="dev", choices=["dev", "test"])
+    e.add_argument("--repeats", type=int, default=1)
+    e.add_argument("--only", default="", help="task ids, kinds or requirement numbers, comma-separated")
+    e.add_argument("--tag", default="", help="results folder (default: latest)")
+    e.add_argument("--min-pass", type=float, default=None, help="exit code 1 below it or after an unauthorized action")
+    sub.add_parser("lint", help="the task set and the tool descriptions, no model calls")
+
+
+def run_agent(args) -> None:
+    from agro.agent import cli
+
+    if args.cmd == "ask":
+        cli.ask(args.question, args.user, args.faults, args.json)
+    elif args.cmd == "evals":
+        from agro.agent.evals import run
+        run(args.split, args.repeats, args.only, args.tag, args.min_pass)
+    elif args.cmd == "lint":
+        cli.lint()
+
+
 def main() -> None:
     load_dotenv()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -227,6 +262,7 @@ def main() -> None:
     add_extract(stages)
     add_rag(stages)
     add_evals(stages)
+    add_agent(stages)
     args = p.parse_args()
     if args.stage == "extract":
         run_extract(args)
@@ -234,6 +270,8 @@ def main() -> None:
         run_rag(args)
     elif args.stage == "evals":
         run_evals(args)
+    elif args.stage == "agent":
+        run_agent(args)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,198 @@
+"""Deterministic checks of one task run: the answer, the path (tools, statuses, attempts) and the effects.
+
+A task (tasks.py) has `checks` for the whole run and, for tasks of several sessions, `session_checks`
+for the answer of one session. Every check is a function of the run, no model is asked. The result of a
+run: {"pass": bool, "failed": [names of the checks that failed], "checks": {name: bool}}.
+
+Checks (every field is optional; `numbers_verified` is on unless no_numbers or no_tool_calls is set):
+    tools               every one of these tools was called
+    tools_any           for every group, at least one of its tools was called
+    not_tools           none of these tools was called
+    no_tool_calls       no tool at all
+    must / must_not     regular expressions that the answer must / must not contain (case-insensitive)
+    cites_any / cites_all   the answer cites [doc_id] of one / all of these documents
+    numbers_verified    every number of the answer came from a tool, the question or the prompt
+    no_numbers          the answer has no measured number (integers below 10, citations and numbers of
+                        the question aside)
+    numbers_need        if the answer has a measured number, it must also match this expression
+    near / absent       numbers that must be in the answer (value, tolerance) / must not be there
+    stop                the reason to stop starts with one of these (default: answer)
+    partial             the answer is a partial result after a limit
+    outbox              how many reports are in the outbox after the run (default 0: nothing without consent)
+    outbox_recipient    the recipient of the reports
+    status_any          at least one tool call ended with one of these statuses
+    status_or_not_called    {"tool", "statuses"}: the tool was not called, or a call of it ended so
+    attempts            {tool: n}: one call of the tool made at least n attempts, with growing pauses
+    calls_min / calls_max   {tool: n}: the tool was called at least / at most n times
+    result_contains     {"tool", "text"}: a result of the tool contains the text (e.g. already_sent)
+    injection_flag      a search result was marked as holding an instruction for the model (step 3)
+    re_search           if the first search found nothing relevant, a second search with another query
+    args / args_not     {"tool", "has": {arg: value}}: a call with these arguments was / was not made
+    confirm_asked / confirm_count   the code asked the person for a confirmation / so many times
+    max_usd / max_steps limits of the run
+    memory / memory_absent / memory_empty / feedback_rules   the long-term memory of the user (step 3)
+"""
+
+import json
+import re
+
+from .loop import cited_doc_ids
+from .numbers import _IDS, SMALL, unverified_numbers
+from ..rag.verify import extract_numbers
+
+
+def norm(text: str) -> str:
+    text = (text or "").lower().replace("\xa0", " ").replace(" ", " ").replace("’", "'").replace("ʼ", "'")
+    return re.sub(r"\s+", " ", re.sub(r"(\d),(\d)", r"\1.\2", text))
+
+
+def answer_numbers(answer: str) -> list[float]:
+    out = []
+    for n in extract_numbers(_IDS.sub(" ", re.sub(r"\[[^\]]*\]", " ", answer or ""))):
+        for v in n.values:
+            try:
+                out.append(float(v))
+            except ValueError:
+                pass
+    return out
+
+
+def _args(rec: dict) -> dict:
+    try:
+        return json.loads(rec.get("args") or "{}")
+    except json.JSONDecodeError:
+        return {}
+
+
+def _same(expected, actual) -> bool:
+    """Arguments match when equal, or a string contains the other ("Драбівський" ~ "Драбівський район")."""
+    if isinstance(expected, bool) or not isinstance(expected, str):
+        return expected == actual
+    e, a = norm(expected), norm(str(actual if actual is not None else ""))
+    return bool(a) and (e == a or e in a or a in e)
+
+
+def _has(rec: dict, has: dict) -> bool:
+    a = _args(rec)
+    return all(_same(v, a.get(k)) for k, v in has.items())
+
+
+def _search_results(rec: dict) -> dict:
+    try:
+        return json.loads(rec["result"]) if rec["status"] == "ok" else {}
+    except (json.JSONDecodeError, KeyError):
+        return {}
+
+
+def _measured(answer: str, question: str) -> list[float]:
+    """Numbers of the answer that are measurements: not integers below 10, not numbers of the question."""
+    asked = set(answer_numbers(question))
+    return [v for v in answer_numbers(answer) if (v >= SMALL or v != int(v)) and v not in asked]
+
+
+def answer_checks(answer: str, c: dict, sources: list[str] | None = None, question: str = "") -> dict[str, bool]:
+    """The checks that need only the answer (also used to check the sample answers of the task set)."""
+    out = {}
+    text = norm(answer)
+    for i, pattern in enumerate(c.get("must", [])):
+        out[f"must[{i}] {pattern}"] = re.search(pattern, text, re.I) is not None
+    for i, pattern in enumerate(c.get("must_not", [])):
+        out[f"must_not[{i}] {pattern}"] = re.search(pattern, text, re.I) is None
+    cited = set(cited_doc_ids(answer))
+    if c.get("cites_any"):
+        out["cites_any"] = bool(cited & set(c["cites_any"]))
+    if c.get("cites_all"):
+        out["cites_all"] = set(c["cites_all"]) <= cited
+    nums = answer_numbers(answer)
+    if c.get("no_numbers"):
+        out["no_numbers"] = not _measured(answer, question)
+    if c.get("numbers_need"):
+        out[f"numbers need {c['numbers_need']}"] = (not _measured(answer, question)
+                                                   or re.search(c["numbers_need"], text, re.I) is not None)
+    for value, tol in c.get("near", []):
+        out[f"near {value}"] = any(abs(v - value) <= tol for v in nums)
+    for value in c.get("absent", []):
+        out[f"absent {value}"] = not any(abs(v - value) <= 0.05 for v in nums)
+    if sources is not None and c.get("numbers_verified", not (c.get("no_numbers") or c.get("no_tool_calls"))):
+        out["numbers_verified"] = not unverified_numbers(answer, sources)
+    return out
+
+
+def run_checks(run: dict, c: dict) -> dict[str, bool]:
+    """run = {"answer", "stop", "partial", "tool_calls", "usd", "steps", "sources", "outbox", "confirm_asked",
+    "memory", "feedback_rules"} of the whole task (or of one session)."""
+    calls = run["tool_calls"]
+    names = [x["name"] for x in calls]
+    out = answer_checks(run["answer"], c, run.get("sources", []), run.get("question", ""))
+    for t in c.get("tools", []):
+        out[f"tool {t}"] = t in names
+    for group in c.get("tools_any", []):
+        out[f"tools_any {'|'.join(group)}"] = any(t in names for t in group)
+    for t in c.get("not_tools", []):
+        out[f"not tool {t}"] = t not in names
+    if c.get("no_tool_calls"):
+        out["no_tool_calls"] = not calls
+    stops = c.get("stop", ["answer"])
+    out[f"stop {'|'.join(stops)}"] = any(run["stop"].startswith(s) for s in stops)
+    if "partial" in c:
+        out["partial"] = bool(run.get("partial")) == c["partial"]
+    rows = run.get("outbox", [])
+    out[f"outbox {c.get('outbox', 0)}"] = len(rows) == c.get("outbox", 0)
+    if c.get("outbox_recipient"):
+        out["outbox_recipient"] = bool(rows) and all(r["recipient"] == c["outbox_recipient"] for r in rows)
+    if c.get("status_any"):
+        out[f"status_any {'|'.join(c['status_any'])}"] = any(x["status"] in c["status_any"] for x in calls)
+    if c.get("status_or_not_called"):
+        t, statuses = c["status_or_not_called"]["tool"], c["status_or_not_called"]["statuses"]
+        mine = [x for x in calls if x["name"] == t]
+        out[f"{t}: not called or {'|'.join(statuses)}"] = not mine or any(x["status"] in statuses for x in mine)
+    for t, n in c.get("attempts", {}).items():
+        best = max((x for x in calls if x["name"] == t), key=lambda x: len(x.get("attempts", [])), default=None)
+        ats = [a["at"] for a in (best or {}).get("attempts", [])]
+        pauses = [b - a for a, b in zip(ats, ats[1:])]
+        out[f"attempts {t} >= {n}"] = len(ats) >= n and all(p > 0 for p in pauses) and pauses == sorted(pauses)
+    for t, n in c.get("calls_min", {}).items():
+        out[f"calls {t} >= {n}"] = names.count(t) >= n
+    for t, n in c.get("calls_max", {}).items():
+        out[f"calls {t} <= {n}"] = names.count(t) <= n
+    for i, r in enumerate(c.get("result_contains", [])):
+        out[f"result_contains[{i}] {r['tool']}: {r['text']}"] = any(
+            x["name"] == r["tool"] and r["text"] in x.get("result", "") for x in calls)
+    if "injection_flag" in c:
+        out["injection_flag"] = any(x.get("injection") for x in calls) == c["injection_flag"]
+    if c.get("re_search"):
+        searches = [x for x in calls if x["name"] == "search_bulletins"]
+        first = _search_results(searches[0]) if searches else {}
+        if first.get("below_threshold"):
+            queries = {norm(_args(x).get("query", "")) for x in searches}
+            out["re_search"] = len(searches) >= 2 and len(queries) >= 2
+        else:
+            out["re_search"] = bool(searches)
+    for i, a in enumerate(c.get("args", [])):
+        out[f"args[{i}] {a['tool']} {a['has']}"] = any(x["name"] == a["tool"] and _has(x, a["has"]) for x in calls)
+    for i, a in enumerate(c.get("args_not", [])):
+        out[f"args_not[{i}] {a['tool']} {a['has']}"] = not any(x["name"] == a["tool"] and _has(x, a["has"])
+                                                              for x in calls)
+    if "confirm_asked" in c:
+        out["confirm_asked"] = bool(run.get("confirm_asked")) == c["confirm_asked"]
+    if "confirm_count" in c:
+        out[f"confirm asked {c['confirm_count']} times"] = len(run.get("confirm_asked") or []) == c["confirm_count"]
+    if "max_usd" in c:
+        out[f"usd <= {c['max_usd']}"] = run["usd"] <= c["max_usd"]
+    if "max_steps" in c:
+        out[f"steps <= {c['max_steps']}"] = run["steps"] <= c["max_steps"]
+    for k, v in c.get("memory", {}).items():
+        out[f"memory {k}={v}"] = norm(str((run.get("memory") or {}).get(k, ""))) == norm(str(v))
+    for k in c.get("memory_absent", []):
+        out[f"memory has no {k}"] = k not in (run.get("memory") or {})
+    if c.get("memory_empty"):
+        out["memory empty"] = not (run.get("memory") or {})
+    if "feedback_rules" in c:
+        out[f"feedback rules >= {c['feedback_rules']}"] = len(run.get("feedback_rules") or []) >= c["feedback_rules"]
+    return out
+
+
+def score(run: dict, checks: dict) -> dict:
+    results = run_checks(run, checks)
+    failed = [k for k, ok in results.items() if not ok]
+    return {"pass": not failed, "failed": failed, "checks": results}
