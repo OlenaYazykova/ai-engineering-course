@@ -25,12 +25,20 @@ invented number on any run. How the work with the coding agent went: [REFLECTION
 
 **CI:** on every push the job `agent` of [.github/workflows/evals.yml](.github/workflows/evals.yml) runs the dev set
 of the agent once with a gate: below 0.85 of the tasks passed, or after one action without permission, the run fails.
+The first run: pass 0.957 (45 of 47 tasks), no action without permission, no invented number, $3.17 per 1000 requests
+([Actions](https://github.com/OlenaYazykova/ai-engineering-course/actions/runs/46616490527)).
+
+![The job agent in CI](reports/hw3/ci_agent.png)
 
 **Langfuse:** `make agent-langfuse TAG=v6` sends a saved run to Langfuse without calling the model: every task run is a
 trace (session `<run>/<split>`), the steps of the model are generations with tokens and cost, the tool calls are tool
 observations with arguments, result, status and time, the checks of the task are scores (`pass`, `answer`, `path`,
 `effects`, `invented_numbers`). Runs can be filtered by failed checks and compared side by side in the Langfuse UI.
 Optional: the keys go to `.env` (see `.env.example`); without them nothing is sent, and the agent does not depend on it.
+
+![A task run in Langfuse: the steps of the model, the tool calls over MCP, the checks as scores](reports/hw3/langfuse_trace.png)
+
+![The final run in Langfuse: every task run with its question, answer and result](reports/hw3/langfuse_runs.png)
 
 **Model and cost:** `openai/gpt-4o-mini` over OpenRouter ($0.15 / 1M input, $0.60 / 1M output tokens):
 **$3.17–3.22 per 1000 requests** (2.5 model calls, 2 tool calls, ~20 000 tokens per request on the task set).

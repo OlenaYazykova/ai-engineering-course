@@ -136,7 +136,7 @@ and required sentences against the results of the tools. Section 2 lists them.
 | the cost of 1000 requests | $3.17–3.22 (Summary) |
 | the MCP server runs locally | the agent starts it itself; alone: `make mcp-server` ([README](README.md#mcp-server-of-the-field-data-step-2)) |
 | keys only in `.env` | `.env.example` in the repository, `.env` in `.gitignore` |
-| stretch: eval of the agent in CI with a threshold | job `agent` in [.github/workflows/evals.yml](.github/workflows/evals.yml): the dev set once on every push, the gate ≥ 0.85 of the tasks passed and no action without permission (`make agent-ci`) |
+| stretch: eval of the agent in CI with a threshold | job `agent` in [.github/workflows/evals.yml](.github/workflows/evals.yml): the dev set once on every push, the gate ≥ 0.85 of the tasks passed and no action without permission (`make agent-ci`); the first run: pass 0.957 (45 of 47), no action without permission, $3.17 per 1000 ([Actions](https://github.com/OlenaYazykova/ai-engineering-course/actions/runs/46616490527)) |
 | stretch: tracing in Langfuse | `make agent-langfuse TAG=v6` ([agro/agent/langfuse_export.py](agro/agent/langfuse_export.py)): every saved task run is a trace with the steps of the model, the tool calls and the checks as scores; optional, keys in `.env` |
 
 ### The common mistakes of the assignment
