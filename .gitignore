@@ -25,3 +25,4 @@ venv/
 
 # archives
 *.zip
+evals/agent/results/ci/

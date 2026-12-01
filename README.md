@@ -23,6 +23,9 @@ and idempotent side effect, the task set of 94 tasks (`evals/agent/`, step 1); t
 invented number on any run. How the work with the coding agent went: [REFLECTION.md](REFLECTION.md); its rules:
 [CLAUDE.md](CLAUDE.md).
 
+**CI:** on every push the job `agent` of [.github/workflows/evals.yml](.github/workflows/evals.yml) runs the dev set
+of the agent once with a gate: below 0.85 of the tasks passed, or after one action without permission, the run fails.
+
 **Model and cost:** `openai/gpt-4o-mini` over OpenRouter ($0.15 / 1M input, $0.60 / 1M output tokens):
 **$3.17–3.22 per 1000 requests** (2.5 model calls, 2 tool calls, ~20 000 tokens per request on the task set).
 The key is only in `.env` (`OPENROUTER_API_KEY`, copy `.env.example`).
@@ -38,6 +41,7 @@ make agent-chat                                   # a conversation: /down, /fix,
 make agent-lint                                   # the task set and every tool description, no model calls
 make agent-evals SPLIT=dev                        # the task set with deterministic checks
 make agent-rescore TAG=v2                         # a saved run scored again in place by the current checks (no model calls)
+make agent-ci                                     # what CI runs: the dev set once with the gate (≥ 0.85, no action without permission)
 ```
 
 ### Agentic RAG over a corpus with problems (step 3)

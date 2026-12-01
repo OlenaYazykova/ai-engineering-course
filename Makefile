@@ -3,7 +3,7 @@ PY ?= python
 # Every stage of the course project has its own prefix: extract- (homework 1), rag- (homework 2), ...
 # `make run` runs the pipeline of the current stage (homework 3); `make rag-run` the one of homework 2.
 
-.PHONY: install test fetch run rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals agent-rescore rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
+.PHONY: install test fetch run rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals agent-rescore agent-ci rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
         rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-run evals-baseline evals-gate evals report-charts \
         extract-run extract-run-all extract-metrics extract-smoke extract-regress extract-revalidate \
         extract-before-checks extract-check-golden extract-texts
@@ -47,6 +47,10 @@ agent-lint:             ## the task set and the tool descriptions (no model call
 
 agent-evals: agent-db   ## the task set: make agent-evals SPLIT=dev REPEATS=1 [ONLY=AD05,fault] [TAG=name]
 	$(PY) main.py agent evals --split $(or $(SPLIT),dev) --repeats $(or $(REPEATS),1) --only "$(ONLY)" --tag "$(TAG)"
+
+agent-ci: agent-db        ## what CI runs for the agent: the index (e5) from the chunks in git, the dev set once, the gate
+	$(PY) main.py rag index --models e5
+	$(PY) main.py agent evals --split dev --repeats 1 --tag ci --min-pass $(or $(MIN_PASS),0.85)
 
 agent-rescore:             ## a saved run scored again in place by the current checks, no model calls: make agent-rescore TAG=v2 [SPLIT=dev]
 	$(PY) main.py agent rescore --tag $(TAG) --split $(or $(SPLIT),dev)

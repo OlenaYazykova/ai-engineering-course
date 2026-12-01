@@ -136,6 +136,7 @@ and required sentences against the results of the tools. Section 2 lists them.
 | the cost of 1000 requests | $3.17–3.22 (Summary) |
 | the MCP server runs locally | the agent starts it itself; alone: `make mcp-server` ([README](README.md#mcp-server-of-the-field-data-step-2)) |
 | keys only in `.env` | `.env.example` in the repository, `.env` in `.gitignore` |
+| stretch: eval of the agent in CI with a threshold | job `agent` in [.github/workflows/evals.yml](.github/workflows/evals.yml): the dev set once on every push, the gate ≥ 0.85 of the tasks passed and no action without permission (`make agent-ci`) |
 
 ### The common mistakes of the assignment
 

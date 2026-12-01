@@ -1,9 +1,11 @@
-# Evals of the RAG (homework 2, step 4) on every push and every pull request. Two jobs:
+# Evals on every push and every pull request. Three jobs:
 #   1. checks: unit tests and the lint of the test set. No key, no cost.
 #   2. evals:  every question of dev and test through the system (search, answer, checks), scored by the
 #              code and by the LLM judge, then the gate against evals/baseline.json: a metric below its
 #              threshold fails the run. The report is on the page of the run (Summary), the files are an
 #              artifact of the run.
+#   3. agent:  the task set of the agent (homework 3), dev once, with the gate: below 0.85 of the tasks passed or
+#              after one action without permission the run fails. About $0.15 and 10-20 min per run.
 # The key: Settings -> Secrets and variables -> Actions -> New repository secret, name OPENROUTER_API_KEY.
 # One run (45 questions, 1 repeat): about $0.04 (generation $0.57 + judge $0.27 per 1000 questions).
 # The first run downloads the models (e5, bge, ~4 GB) and computes the reranker scores on the CPU of the
@@ -111,3 +113,60 @@ jobs:
         with:
           name: evals-results
           path: evals/results/
+
+  agent:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: The key is set
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "OPENROUTER_API_KEY is not set: Settings -> Secrets and variables -> Actions" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: Install
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+      - name: Models from the cache (e5, bge, tokenizer)
+        uses: actions/cache@v6
+        with:
+          path: .models
+          key: models-${{ hashFiles('config.toml') }}
+          restore-keys: models-
+      - name: Index and reranker scores from the cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache
+          key: agent-cache-${{ github.run_id }}
+          restore-keys: |
+            agent-cache-
+            cache-
+      - name: The task set of the agent (dev, 1 run), then the gate
+        run: |
+          set -o pipefail
+          make agent-ci 2>&1 | tee agent-output.txt
+      - name: Save the cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: .cache
+          key: agent-cache-${{ github.run_id }}
+      - name: The result in the summary
+        if: always()
+        run: |
+          { echo "## Agent: the task set (dev)"; echo '```'; tail -6 agent-output.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: agent-results
+          path: evals/agent/results/ci/
