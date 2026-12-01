@@ -1,4 +1,4 @@
-"""Charts of REPORT.md (homework 2), drawn from the result files in git; no model calls.
+"""Charts of reports/hw2.md (homework 2), drawn from the result files in git; no model calls.
 
     make report-charts      # -> reports/hw2/*.png
 

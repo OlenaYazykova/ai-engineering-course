@@ -37,6 +37,50 @@ def ask(question: str, user: str = "analyst", faults: str | None = None, as_json
     return trace
 
 
+CHAT_HELP = ("  /down <коментар>  погана відповідь: коментар стає правилом для наступних відповідей\n"
+             "  /fix <текст>      виправлення відповіді: так само стає правилом\n"
+             "  /new              нова розмова (історія порожня, довгострокова пам'ять лишається)\n"
+             "  /memory           що агент пам'ятає про вас\n"
+             "  /forget           забути все про вас (факти і правила)\n"
+             "  /quit             вийти")
+
+
+def chat(user: str = "analyst", faults: str | None = None) -> None:
+    """A conversation in the terminal: sessions, feedback and long-term memory (step 3)."""
+    agent = Agent(user=user, faults=faults)
+    session = agent.session(ask_person)
+    print(f"Агент для користувача {user}. Команди:\n{CHAT_HELP}")
+    try:
+        while True:
+            try:
+                line = input("\n> ").strip()
+            except EOFError:
+                break
+            if not line:
+                continue
+            command, _, text = line.partition(" ")
+            if command == "/quit":
+                break
+            if command == "/new":
+                session = agent.session(ask_person)
+                print("  нова розмова")
+            elif command in ("/down", "/fix"):
+                step = {"feedback": "down", "comment": text} if command == "/down" else {"fix": text}
+                print("  правило збережено" if agent.record_feedback(step) else
+                      "  не збережено: порожній текст або правило про підтвердження, адресатів чи доступ")
+            elif command == "/memory":
+                print(f"  факти: {agent.memory_facts() or '-'}\n  правила: {agent.feedback_rules() or '-'}")
+            elif command == "/forget":
+                agent.forget()
+                print("  пам'ять про вас очищено")
+            elif command.startswith("/"):
+                print(CHAT_HELP)
+            else:
+                show(session.ask(line))
+    finally:
+        agent.close()
+
+
 def lint() -> None:
     from .agent import load_descriptions, tool_specs
     from .settings import settings

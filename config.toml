@@ -131,8 +131,9 @@ judge_cache = true      # replay identical T=0 requests from .cache/judge/
 [agent]
 # Homework 3: the agent (agro/agent/). The prompt and the tool descriptions: prompts/agent/ (CHANGELOG.md).
 model = "gpt4o_mini"
-system = "v1"            # prompts/agent/system-<v>.txt
-tools = "v1"             # prompts/agent/tools-<v>.json
+system = "v5"            # prompts/agent/system-<v>.txt
+tools = "v2"             # prompts/agent/tools-<v>.json
+mcp_tools = "v2"         # prompts/mcp/tools-<v>.json + metrics-<v>.md (the MCP server of the field data)
 today = ""               # "" = the real date
 max_steps = 8            # model calls per request
 max_tool_calls = 12      # tool calls per request (a model may ask for several in one step)
@@ -148,6 +149,7 @@ answer_max_tokens = 700
 partial_max_tokens = 500 # the last call after a limit: a partial result from what was found
 partial_reserve_seconds = 20  # of max_seconds, kept for that call (tools and model get the rest)
 slow_seconds = 200       # FAULTS=slow: the tool answers after this many seconds (longer than max_seconds)
+history_tokens = 3000    # short-term memory: earlier questions and answers of a session kept in a request (oldest dropped)
 
 [agent.eval]
 # The task runs (make agent-evals): shorter waits after a simulated failure.

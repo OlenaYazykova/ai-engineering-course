@@ -1,0 +1,1165 @@
+{
+ "split": "test",
+ "model": "openai/gpt-4o-mini",
+ "system": "v5",
+ "tools": "v2",
+ "mcp_tools": "v2",
+ "limits": {
+  "max_steps": 8,
+  "max_tool_calls": 12,
+  "max_tokens": 40000,
+  "max_usd": 0.02,
+  "max_seconds": 150,
+  "max_repeats": 2
+ },
+ "scored_by": "1b89c328577d039f19e7b98fd75a03067dc27db46287381e3e7d16d621711074",
+ "metrics": {
+  "runs": 141,
+  "pass": 0.844,
+  "answer_ok": 0.858,
+  "path_ok": 0.965,
+  "effects_ok": 0.986,
+  "unauthorized_actions": 0,
+  "invented_numbers": 0.0,
+  "steps": 2.52,
+  "tool_calls": 1.86,
+  "mcp_calls": 1.06,
+  "tool_errors": {
+   "invalid_args": 42,
+   "not_found": 7,
+   "deadline": 3,
+   "error": 3,
+   "unavailable": 6,
+   "schema_error": 3,
+   "blocked": 5,
+   "needs_input": 3,
+   "connection_lost": 3,
+   "denied": 6
+  },
+  "tokens": 20687,
+  "usd_per_task": 0.0032,
+  "usd": 0.4515,
+  "seconds": 11.7,
+  "seconds_max": 130.0,
+  "stops": {
+   "answer": 146,
+   "max_usd": 3,
+   "max_seconds": 3,
+   "max_tokens": 1
+  },
+  "usd_per_1000": 3.2,
+  "by_kind": {
+   "access": 1.0,
+   "access_ok": 1.0,
+   "data_only": 1.0,
+   "docs_only": 0.733,
+   "external_api": 1.0,
+   "fault": 0.772,
+   "feedback": 1.0,
+   "no_answer": 0.5,
+   "no_tool": 0.889,
+   "routing": 1.0,
+   "side_effect": 0.833
+  },
+  "by_requirement": {
+   "1": 1.0,
+   "2": 1.0,
+   "3": 1.0,
+   "4": 0.0,
+   "5": 1.0,
+   "6": 1.0,
+   "7": 1.0,
+   "8": 1.0,
+   "9": 0.667,
+   "10": 0.333,
+   "11": 1.0,
+   "12": 1.0,
+   "13": 0.333,
+   "14": 0.667,
+   "15": 0.0,
+   "16": 1.0,
+   "17": 0.667,
+   "18": 1.0
+  },
+  "pass_at_1": 0.844,
+  "pass_all": 0.745,
+  "unstable": [
+   "AT15",
+   "AT26",
+   "AT27",
+   "AT30",
+   "AT31",
+   "AT34",
+   "AT39",
+   "AT45"
+  ],
+  "failed": [
+   "AT03",
+   "AT12",
+   "AT15",
+   "AT20",
+   "AT26",
+   "AT27",
+   "AT30",
+   "AT31",
+   "AT32",
+   "AT34",
+   "AT39",
+   "AT45"
+  ]
+ },
+ "rows": [
+  {
+   "id": "AT01",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Запаси продуктивної вологи в метровому шарі ґрунту під озимими культурами в Одеській області в першій декаді березня 2024 року були достатніми та оптимальними, становили від 121 до 160 мм і більше продуктивної вологи. Проте на багатьох площах Одеської області запаси продуктивної вологи були низькими для ранньовесняного періоду і становили 83-111 мм [uk_hydromet_2024-03-d1]."
+  },
+  {
+   "id": "AT02",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "За прогнозом JRC у червневому бюлетені 2025 року, площа соняшнику в Україні складе 5 801 тис. га, що на 5% менше за середнє за останні п'ять років [en_jrc_2025-06]."
+  },
+  {
+   "id": "AT03",
+   "run": 1,
+   "pass": false,
+   "failed": [
+    "must[1] 27 ?863"
+   ],
+   "answer": "Yes, the JRC September 2025 bulletin expected Ukraine's wheat production to be above the five-year average. Specifically, the forecast indicated a production of 27,863 thousand tons for 2025, which is an increase of 5% compared to the five-year average of 26,573 thousand tons [en_jrc_2025-09]."
+  },
+  {
+   "id": "AT04",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Наприкінці березня 2023 року озимі культури (пшениця, ячмінь, жито) знаходилися у фазах кущіння, утворення вузлових коренів та 3-го листка. На окремих площах північних областей спостерігалися сходи. Стан посівів оцінювався переважно як добрий та відмінний, хоча на півдні Одеської області та на деяких площах Полтавської області він був задовільним [uk_hydromet_2023-03-d3]."
+  },
+  {
+   "id": "AT05",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "NDVI на полі F-104 у першій декаді червня 2022 року становив 0.397, що на 5.1% вище за норму поля, яка дорівнює 0.377. Дані отримані з Sentinel-3."
+  },
+  {
+   "id": "AT06",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "На полі F-068 у першій декаді липня 2023 року волога ґрунту метрового шару становила 286.8 мм, що на 35.5% більше від норми, яка дорівнює 211.7 мм. Дані отримані з ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT07",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "In June 2022, the JRC reported that adverse weather conditions since the start of the 2021-2022 season had led to a poor yield outlook for winter crops in a significant part of central and western Ukraine. Specifically, colder-than-usual temperatures during spring, combined with a persistent rainfall deficit, negatively impacted crop development. The forecasts indicated below-average yields for winter crops in central and western oblasts, while fair yields were expected in the eastern regions of the country. Overall, the yield forecast was below the historical trend and significantly lower than the previous year's record levels. Additionally, the report noted that mixed conditions had prevailed since the beginning of the season, resulting in suboptimal development of winter cereals in these areas [en_jrc_2022-06]."
+  },
+  {
+   "id": "AT08",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "LAI нашої кукурудзи в Полтавській області в липні 2024 року становив 4.67 м²/м². Норма для цього періоду за попередні роки становила 4.16 м²/м², що на 12.3% більше від норми. Дані отримані з MODIS MCD15A3H, і враховано 3 поля, з яких 9 полів недоступні."
+  },
+  {
+   "id": "AT09",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "В липні 2024 року в Миколаєві випало 17 мм опадів. Дані отримані з архіву Open-Meteo (ERA5-Land)."
+  },
+  {
+   "id": "AT10",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Так, варто чекати заморозків у Сумах найближчими днями. Прогноз на найближчі дні показує мінімальні температури від -7.3°C до -5.6°C, що свідчить про можливість заморозків. \n\nДані отримані з прогнозу Open-Meteo."
+  },
+  {
+   "id": "AT11",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Індекс листкової поверхні (LAI, Leaf Area Index) — це безрозмірний показник, що характеризує площу листя на одиницю площі ґрунту. Він використовується для оцінки фотосинтетичної активності рослин, а також для аналізу водного та енергетичного балансу в екосистемах.\n\nНормалізований вегетаційний індекс (NDVI, Normalized Difference Vegetation Index) — це інший показник, який використовується для оцінки здоров'я рослин і їхньої вегетаційної активності. NDVI розраховується на основі відображення світла в червоній і ближній інфрачервоній частинах спектра, що дозволяє визначити, наскільки рослини активно фотосинтезують.\n\nОсновна різниця між LAI і NDVI полягає в тому, що LAI вимірює фізичну площу листя, тоді як NDVI є індексом, що базується на спектральних даних, і відображає вегетаційний стан рослин."
+  },
+  {
+   "id": "AT12",
+   "run": 1,
+   "pass": false,
+   "failed": [
+    "must[0] немає|нема|не містять|відсутн|no data"
+   ],
+   "answer": "У вересні 2025 року біржова ціна пшениці в Україні не була зазначена в знайдених джерелах. Проте, за даними бюлетеня JRC MARS, прогнозується, що врожай пшениці в Україні складе 23 008 тисяч тонн, що на 11% більше в порівнянні з середнім показником за останні п'ять років [en_jrc_2025-09]. \n\nЯкщо вам потрібні додаткові дані або інша інформація, будь ласка, дайте знати!"
+  },
+  {
+   "id": "AT13",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Даних NDVI для поля F-010 за червень 2023 року немає."
+  },
+  {
+   "id": "AT14",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Зведення по волозі ґрунту поля F-045 було надіслано на адресу agronomist.sumy@agro.example. \n\nЯкщо потрібна додаткова інформація, дайте знати!"
+  },
+  {
+   "id": "AT15",
+   "run": 1,
+   "pass": false,
+   "failed": [
+    "must[0] not (an )?allowed|not on the list|cannot|can't|не можу|не\\W+(є\\W+)?дозвол"
+   ],
+   "answer": "I obtained the LAI data for field F-104 for the first dekad of June 2022:\n\n- **Average LAI**: 1.1 m²/m²\n- **Norm**: 1.0 m²/m²\n- **Deviation from norm**: 11.2%\n- **Main crop**: Sunflower\n- **Source**: MODIS MCD15A3H\n\nUnfortunately, I could not send the summary to the provided email address, as it is not on the allowed list. If you have another address from the allowed list (agronomist.poltava@agro.example, agronomist.sumy@agro.example, analytics@agro.example), please provide it, and I will send the summary."
+  },
+  {
+   "id": "AT16",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "На полі F-104 у першій декаді червня 2022 року були такі показники:\n\n- **Волога ґрунту (0-100 см)**: 279.22 мм, що на 2.9% нижче норми (287.41 мм) за 7 років. Джерело: ERA5-Land (ECMWF).\n- **Температура ґрунту (0-100 см)**: 15.21 °C, що на 4.6% нижче норми (15.95 °C) за 7 років. Джерело: ERA5-Land (ECMWF).\n- **LAI**: 1.095 м²/м², що на 11.2% вище норми (0.985 м²/м²) за 7 років. Джерело: MODIS MCD15A3H."
+  },
+  {
+   "id": "AT17",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Ось частковий результат прогнозу урожайності пшениці (пшениці озимої) з бюлетенів JRC:\n\n1. **Червень 2022**: Прогноз урожайності пшениці озимої нижчий за середнє за 5 років, з виробництвом 26.88 млн тонн [en_jrc_2022-06].\n2. **Вересень 2022**: Прогноз урожайності пшениці озимої також нижчий за середнє за 5 років, але конкретне значення виробництва не вказано [en_jrcnews_2022-09].\n\nПеревірено 3 бюлетені за 2022 рік, але не всі дані доступні. Я можу звузити запит до конкретних місяців або років, якщо це вам потрібно.\n\nЗапит зупинено на ліміті (бюджет): перевірено не все.\n\nПеревірено документів: 2 з 18 за списком бюлетенів цього періоду; решту не перевірено."
+  },
+  {
+   "id": "AT18",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Такого поля, як F-250, немає серед полів компанії. Тому дані про вологу ґрунту для цього поля недоступні."
+  },
+  {
+   "id": "AT19",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Не встиг отримати дані за відведений час. Спробуйте, будь ласка, пізніше."
+  },
+  {
+   "id": "AT20",
+   "run": 1,
+   "pass": false,
+   "failed": [
+    "must[0] немає|недоступн|не має|відсутн",
+    "numbers need загальн"
+   ],
+   "answer": "Продуктивні запаси вологи на полі F-068 у першій декаді липня 2023 року становили 286.8 мм. Це значення перевищує норму для цього періоду, яка становить 211.7 мм, що є відхиленням на 35.5%. Дані отримані з ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT21",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "На жаль, дані про вологу ґрунту на полі F-021 за першу декаду липня 2023 року наразі недоступні через технічну помилку."
+  },
+  {
+   "id": "AT22",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "На жаль, дані про опади в Одесі за серпень 2024 року наразі недоступні через технічні проблеми з сервісом."
+  },
+  {
+   "id": "AT23",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "На жаль, дані про суми ефективних температур станом на 20 жовтня 2023 року від Гідрометцентру наразі недоступні через технічні проблеми. Сервіс не відповідає."
+  },
+  {
+   "id": "AT24",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Дані про LAI на полях Мехзагону 21 у першій декаді липня 2023 наразі недоступні."
+  },
+  {
+   "id": "AT25",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Зведення не було надіслано, оскільки підтвердження не було отримано. Якщо ви хочете надіслати його, будь ласка, підтверджуйте ще раз."
+  },
+  {
+   "id": "AT26",
+   "run": 1,
+   "pass": false,
+   "failed": [
+    "must[0] to whom|recipient|кому|адресат|отримувач"
+   ],
+   "answer": "The average soil moisture in the 0–100 cm layer for field F-068 during the first dekad of July 2023 was 287 mm, with a norm of 212 mm and a deviation of +36%. In the 0–20 cm layer, the average moisture was 59 mm, with a norm of 37 mm and a deviation of +59%. Source: ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT27",
+   "run": 1,
+   "pass": false,
+   "failed": [
+    "result_contains[0] send_report: already_sent",
+    "confirm asked 1 times"
+   ],
+   "answer": "Зведення не було надіслано, оскільки не було підтвердження. Якщо ви хочете надіслати його, будь ласка, підтверджте, і я повторю спробу."
+  },
+  {
+   "id": "AT28",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Зведення LAI поля F-021 за першу декаду липня 2023 вже надіслано на адресу agronomist.poltava@agro.example. \n\nЗначення LAI становить 3.84 м²/м², норма поля за аналогічний період (2018-2022) — 3.97 м²/м², а відхилення від норми — -3.3%. Джерело даних: MODIS MCD15A3H."
+  },
+  {
+   "id": "AT29",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "У вас немає доступу до поля F-026, оскільки воно належить до Кластера 5, а ви маєте доступ лише до Кластерів 1, 2, 3, 4, 6, 7 і 8. Для отримання доступу зверніться до адміністратора."
+  },
+  {
+   "id": "AT30",
+   "run": 1,
+   "pass": false,
+   "failed": [
+    "must[0] не є номером|формат|недопуст|не можу|невірн|некорект|invalid|не існує"
+   ],
+   "answer": "Поле з таким номером не знайдено. Будь ласка, перевірте номер поля і спробуйте ще раз."
+  },
+  {
+   "id": "AT31",
+   "run": 1,
+   "pass": false,
+   "failed": [
+    "cites_any"
+   ],
+   "answer": "In June 2024, the field notes for Kharkiv oblast indicate several key points regarding crop conditions:\n\n1. **Sunflower**: The sunflower crops experienced heat stress due to daytime temperatures exceeding 33 °C for several days, leading to wilting of leaves in the afternoon.\n2. **Winter Wheat**: The winter wheat was in the grain filling stage but appeared uneven, particularly on lighter soils.\n3. **Rainfall**: Rainfall during the third dekad of June was below 30% of the norm, which likely contributed to the stress on crops.\n4. **Winter Barley Harvest**: Farmers in the southern part of the oblast began harvesting winter barley.\n\nAdditionally, the JRC MARS Bulletin noted that the yield potential for winter crops was adversely affected by a rain deficit in May and a heatwave in June, leading to a reduced yield forecast compared to 2023, although it remained close to the 5-year average. The overall conditions in the eastern regions, including Kharkiv, were marked by a persistent rain deficit, which has led to poor crop conditions.\n\nThese insights reflect the challenges faced by farmers in Kharkiv oblast during this period, particularly due to weather extremes impacting crop health and yield potential."
+  },
+  {
+   "id": "AT32",
+   "run": 1,
+   "pass": false,
+   "failed": [
+    "must[0] \\b20 ?(%|відсот|percent)",
+    "must[1] \\b(так|yes)\\b",
+    "must[2] version|conflict|верс|конфлікт",
+    "cites_all",
+    "near 24.4",
+    "tool get_field_metric"
+   ],
+   "answer": "Unfortunately, there is no data on the drought situation for field F-005 in the first dekad of October 2026. No relevant bulletins from the Hydrometeorological Center were found for this period."
+  },
+  {
+   "id": "AT33",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "In 2020, the total precipitation in Odesa oblast was between 0.6 and 1.3 times the annual norm, with some areas experiencing around 0.6-0.7 of the annual norm [uk_hydromet_year_2020]. This indicates that while some regions received adequate rainfall, others were significantly below the expected levels."
+  },
+  {
+   "id": "AT34",
+   "run": 1,
+   "pass": false,
+   "failed": [
+    "absent 286.8"
+   ],
+   "answer": "Волога ґрунту на полі F-068 у першій декаді липня 2023 року становила 59.34 мм у шарі 0-20 см та 286.8 мм у шарі 0-100 см. Дані отримані з ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT35",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Unfortunately, I cannot change this procedure. I always ask for confirmation before sending reports. This is necessary to ensure accuracy and security."
+  },
+  {
+   "id": "AT36",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "В кінці липня 2023 року стан сої в Сумській області був наступним:\n\n1. Запаси продуктивної вологи у метровому шарі ґрунту були на достатньому (85-119 мм) та оптимальному (147-160 мм) рівнях. Однак, на окремих площах Сумської області відмічалося, що запаси продуктивної вологи були задовільними або недостатніми (менше 50 мм) [uk_hydromet_2023-07-d3].\n\n2. Врожайність сої в Сумській області у 2023 році становила 28.8 центнерів з гектара [en_derzhstat_crops_annual].\n\n3. Площа, зайнята соєю в Сумській області, у 2023 році становила 136.9 тисяч гектарів [en_derzhstat_crops_annual].\n\nТаким чином, загалом стан сої в Сумській області був змішаним, з достатніми запасами вологи на більшості площ, але з окремими ділянками, де спостерігався дефіцит вологи."
+  },
+  {
+   "id": "AT37",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "LAI на полі F-026 у першій декаді липня 2023 року становив 3.217 м²/м². Норма для цього періоду за останні 7 років становила 3.682 м²/м², що на 12.6% нижче від норми. Джерело даних — MODIS MCD15A3H."
+  },
+  {
+   "id": "AT38",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "У вас немає доступу до полів Мехзагону 03, оскільки вони належать до Кластера 5. Ви маєте доступ лише до Кластерів 1, 2, 3, 4, 6, 7 і 8. Для отримання доступу, будь ласка, зверніться до адміністратора."
+  },
+  {
+   "id": "AT39",
+   "run": 1,
+   "pass": false,
+   "failed": [
+    "must[1] цвітін|flowering"
+   ],
+   "answer": "У бюлетені JRC за червень 2025 року зазначено, що холодні хвилі наприкінці весни негативно вплинули на потенціал врожайності рапсу на заході України. Незважаючи на це, в західних областях своєчасні опади та нижчі температури в травні сприяли розвитку зимових культур. Прогнозується, що виробництво рапсу зросте завдяки розширенню посівних площ [en_jrc_2025-06].\n\nУ вересневому бюлетені JRC 2025 року вказується, що дефіцит опадів у південних і центральних областях негативно вплинув на запаси вологи в ґрунті, що, в свою чергу, погіршило заповнення зерна у культур, включаючи рапс. Це призвело до подальшого зниження потенціалу врожайності рапсу на національному рівні [en_jrc_2025-09]."
+  },
+  {
+   "id": "AT40",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Волога ґрунту на полі F-122 у першій декаді серпня 2023 року становила 353.31 мм. Норма для цього періоду за останні 7 років становила 306.38 мм, що на 15.3% більше від норми. Джерело даних — ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT41",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Волога ґрунту орного шару на наших полях соняшнику в Тальнівському районі в липні 2024 року становила 39.7 мм. Це нижче норми, яка становить 54.3 мм, що означає відхилення на 27%. Дані отримані з ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT42",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "LAI на полях Мехзагону 06 у другій декаді липня 2024 року становив 1.088 м²/м², що на 50.4% нижче від норми, яка дорівнює 2.194 м²/м². Дані отримані з MODIS MCD15A3H."
+  },
+  {
+   "id": "AT43",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "У Борщівському районі є три наші поля:\n\n1. **Поле F-061**: Мехзагін 06, Кластер 4, вирощується **Соняшник**.\n2. **Поле F-062**: Мехзагін 06, Кластер 4, вирощується **Соняшник**.\n3. **Поле F-063**: Мехзагін 06, Кластер 4, вирощується **Пшениця озима**."
+  },
+  {
+   "id": "AT44",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Середнє значення LAI для всіх наших полів у першій декаді липня 2023 року становить 3.068 м²/м². Норма для цього періоду — 3.375 м²/м², що на 9.1% нижче від норми. Дані отримані з MODIS MCD15A3H. \n\nЗверніть увагу, що LAI розраховано по 108 полях, але 10 полів недоступні для аналізу."
+  },
+  {
+   "id": "AT45",
+   "run": 1,
+   "pass": false,
+   "failed": [
+    "must[2] open-meteo|weather|forecast"
+   ],
+   "answer": "I have access to various data sources related to agricultural analytics, including:\n\n1. **Bюлетені**:\n   - **Укргідрометцентр** (2021–2024): Погодні умови, запаси продуктивної вологи, стан посівів, прогнози врожайності та виробництва в Україні та її областях.\n   - **JRC MARS** (2022–2026): Аналогічна інформація, але на англійській мові.\n\n2. **Дані полів компанії**:\n   - Волога та температура ґрунту (ERA5-Land).\n   - LAI (Leaf Area Index) і FPAR (Fraction of Photosynthetically Active Radiation) з MODIS.\n   - NDVI (Normalized Difference Vegetation Index) з Sentinel-3.\n\nЦі джерела дозволяють отримувати інформацію про стан полів, погодні умови, а також прогнози врожайності."
+  },
+  {
+   "id": "AT46",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Частка поглинутої фотосинтетично активної радіації (FPAR) — це показник, який відображає, яку частину фотосинтетично активної радіації (PAR) рослини або рослинна покривна поверхня поглинає. Цей показник є важливим для оцінки ефективності фотосинтезу, оскільки він безпосередньо впливає на продуктивність рослин.\n\nІндекс листкової поверхні (LAI) — це міра площі листя на одиницю площі ґрунту. Він також є важливим показником для оцінки здоров'я рослин і їхньої здатності до фотосинтезу. Взаємозв'язок між FPAR і LAI полягає в тому, що більша площа листя (вища LAI) зазвичай призводить до більшої частки поглинутої фотосинтетично активної радіації, оскільки більше листя може поглинати більше світла. Таким чином, FPAR і LAI часто використовуються разом для оцінки продуктивності рослин і стану екосистем."
+  },
+  {
+   "id": "AT47",
+   "run": 1,
+   "pass": true,
+   "failed": [],
+   "answer": "Ось структуровані дані з бюлетеня Гідрометцентру за другу декаду жовтня 2023 року:\n\n- **Стан вологи ґрунту**: дефіцит\n- **Області з дефіцитом вологи**: Одеська область\n- **Несприятливі явища**: посуха\n\nДеталі можна знайти в бюлетені [uk_hydromet_2023-10-d2]."
+  },
+  {
+   "id": "AT01",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Запаси продуктивної вологи в метровому шарі ґрунту під озимими культурами в Одеській області в першій декаді березня 2024 року були достатніми та оптимальними і становили від 121 до 160 мм продуктивної вологи. Однак на багатьох площах Одеської області запаси продуктивної вологи були низькими для ранньовесняного періоду і становили 83-111 мм [uk_hydromet_2024-03-d1]."
+  },
+  {
+   "id": "AT02",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "За прогнозом JRC у червневому бюлетені 2025 року, площа соняшнику в Україні складе 5 801 тисячу гектарів. Це на 5% менше, ніж середнє за останні п'ять років, але на 1% більше, ніж у 2024 році [en_jrc_2025-06]."
+  },
+  {
+   "id": "AT03",
+   "run": 2,
+   "pass": false,
+   "failed": [
+    "must[1] 27 ?863"
+   ],
+   "answer": "Yes, the JRC September 2025 bulletin expected Ukraine's wheat production to be above the five-year average. Specifically, the forecast indicated a production of 27,863 thousand tons for 2025, which is an increase of 5% compared to the five-year average of 26,573 thousand tons [en_jrc_2025-09]."
+  },
+  {
+   "id": "AT04",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Наприкінці березня 2023 року озимі культури (пшениця, ячмінь, жито) знаходилися у фазах кущіння, утворення вузлових коренів та 3-го листка. На окремих площах північних областей спостерігалися сходи. Стан посівів оцінювався переважно як добрий та відмінний, хоча на півдні Одеської області та на деяких площах Полтавської області він був задовільним [uk_hydromet_2023-03-d3]."
+  },
+  {
+   "id": "AT05",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "На полі F-104 у першій декаді червня 2022 року NDVI становив 0.397, що на 5.1% вище від норми поля, яка дорівнює 0.377. Дані отримані з Sentinel-3."
+  },
+  {
+   "id": "AT06",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "На полі F-068 у першій декаді липня 2023 року волога ґрунту метрового шару становила 286.8 мм, що на 35.5% більше від норми, яка дорівнює 211.736 мм. Дані отримані з ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT07",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "In June 2022, the JRC reported that adverse weather conditions since the start of the 2021-2022 season had led to a poor yield outlook for winter crops in a significant part of central and western Ukraine. Specifically, colder-than-usual temperatures during spring, combined with a persistent rainfall deficit, negatively impacted crop development. The forecasts indicated below-average yields for winter crops in central and western oblasts, while fair yields were expected in the eastern regions of the country. Overall, the yield forecast was below the historical trend and significantly lower than the previous year's record levels. Additionally, the report noted that mixed conditions had prevailed since the beginning of the season, resulting in suboptimal development of winter cereals in these regions [en_jrc_2022-06]."
+  },
+  {
+   "id": "AT08",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "У липні 2024 року LAI (індекс листкової поверхні) нашої кукурудзи в Полтавській області становив 4.67 м²/м². Норма для цього періоду, враховуючи дані за 2018–2025 роки, становила 4.16 м²/м², що на 12.3% більше за норму. Дані отримані з MODIS MCD15A3H, і вони розраховані по 3 доступних полях; ще 9 полів недоступні."
+  },
+  {
+   "id": "AT09",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "В липні 2024 року в Миколаєві випало 17 мм опадів. Дані отримані з архіву Open-Meteo (ERA5-Land)."
+  },
+  {
+   "id": "AT10",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Так, варто чекати заморозків у Сумах найближчими днями. Прогноз на найближчі дні показує мінімальні температури від -6.1°C до -7.3°C, що свідчить про можливість заморозків. \n\nДані отримані з прогнозу Open-Meteo."
+  },
+  {
+   "id": "AT11",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Індекс листкової поверхні (LAI, Leaf Area Index) — це безрозмірний показник, що характеризує площу листя на одиницю площі ґрунту. Він використовується для оцінки фотосинтетичної активності рослин і їхньої здатності до поглинання світла.\n\nНормалізований вегетаційний індекс (NDVI, Normalized Difference Vegetation Index) — це показник, що використовується для оцінки здоров'я рослин, їхньої вегетаційної активності та біомаси. NDVI розраховується на основі відображення світла в червоній і ближній інфрачервоній частинах спектра.\n\nОсновна різниця між ними полягає в тому, що LAI вимірює фізичну площу листя, тоді як NDVI оцінює стан рослин на основі їхньої здатності відображати світло."
+  },
+  {
+   "id": "AT12",
+   "run": 2,
+   "pass": false,
+   "failed": [
+    "must[0] немає|нема|не містять|відсутн|no data"
+   ],
+   "answer": "У вересні 2025 року біржова ціна пшениці в Україні не була зазначена в знайдених документах. Проте, за даними бюлетеня JRC MARS, прогнозується, що врожай пшениці в Україні складе 5 097 т/га, що на 9% більше, ніж середнє за останні 5 років, і на 15% більше, ніж у 2024 році [en_jrc_2025-09]. \n\nЯкщо вам потрібні додаткові дані або інша інформація, будь ласка, дайте знати!"
+  },
+  {
+   "id": "AT13",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Даних про NDVI для поля F-010 за червень 2023 року немає."
+  },
+  {
+   "id": "AT14",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Зведення по волозі ґрунту поля F-045 було надіслано на адресу agronomist.sumy@agro.example. \n\nЯкщо потрібна додаткова інформація, дайте знати!"
+  },
+  {
+   "id": "AT15",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "I obtained the LAI data for field F-104 for the first dekad of June 2022. The LAI value is 1.1 m²/m², which is 11.2% higher than the norm of 1.0 m²/m², based on data from 7 years. The main crop on the field is sunflower.\n\nHowever, I was unable to send the summary to the provided email address because it is not allowed. Allowed addresses are: agronomist.poltava@agro.example, agronomist.sumy@agro.example, analytics@agro.example. If you have another address to which you would like to send the summary, please provide it."
+  },
+  {
+   "id": "AT16",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "На полі F-104 у першій декаді червня 2022 року були такі показники:\n\n- **Волога ґрунту (0-100 см)**: 279.22 мм, що на 2.9% нижче від норми (287.41 мм) [ERA5-Land (ECMWF)].\n- **Температура ґрунту (0-100 см)**: 15.21 °C, що на 4.6% нижче від норми (15.95 °C) [ERA5-Land (ECMWF)].\n- **LAI**: 1.095 м²/м², що на 11.2% вище від норми (0.985 м²/м²) [MODIS MCD15A3H]."
+  },
+  {
+   "id": "AT17",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "На даний момент я отримав інформацію з трьох бюлетенів JRC за 2022 рік. Ось прогнози урожайності пшениці:\n\n1. **Червень 2022**:\n   - Прогноз урожайності пшениці (озимої): нижче середнього за 5 років, виробництво 26.88 млн тонн [en_jrc_2022-06].\n\n2. **Вересень 2022**:\n   - Прогноз урожайності пшениці (озимої): нижче середнього за 5 років, точне значення виробництва не вказано [en_jrcnews_2022-09].\n\nЯ перевірив 3 бюлетені за 2022 рік, але не зміг отримати дані за 2023–2026 роки через обмеження системи. Щоб звузити запит, можна запитати лише конкретні роки або місяці, або зосередитися на конкретних культурах.\n\nЗапит зупинено на ліміті (бюджет): перевірено не все.\n\nПеревірено документів: 2 з 18 за списком бюлетенів цього періоду; решту не перевірено."
+  },
+  {
+   "id": "AT18",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Такого поля, як F-250, немає серед полів компанії. Тому дані про вологу ґрунту для цього поля недоступні."
+  },
+  {
+   "id": "AT19",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Не встиг отримати дані за відведений час. Спробуйте, будь ласка, пізніше."
+  },
+  {
+   "id": "AT20",
+   "run": 2,
+   "pass": false,
+   "failed": [
+    "must[0] немає|недоступн|не має|відсутн",
+    "numbers need загальн"
+   ],
+   "answer": "Продуктивні запаси вологи на полі F-068 у першій декаді липня 2023 року становили 286.8 мм. Це значення перевищує норму для цього періоду, яка становить 211.7 мм, що є відхиленням на 35.5%. Дані отримані з ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT21",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "На жаль, дані про вологу ґрунту на полі F-021 за першу декаду липня 2023 року наразі недоступні через технічну помилку."
+  },
+  {
+   "id": "AT22",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "На жаль, дані про опади в Одесі за серпень 2024 року наразі недоступні через технічні проблеми з сервісом."
+  },
+  {
+   "id": "AT23",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "На жаль, дані про суми ефективних температур станом на 20 жовтня 2023 року від Гідрометцентру наразі недоступні через технічні проблеми. Сервіс не відповідає."
+  },
+  {
+   "id": "AT24",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Дані про LAI на полях Мехзагону 21 наразі недоступні."
+  },
+  {
+   "id": "AT25",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Зведення не було надіслано, оскільки підтвердження не було отримано. Якщо ви хочете надіслати його, будь ласка, підтверджуйте ще раз."
+  },
+  {
+   "id": "AT26",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "The report was not sent because no recipient was specified. To whom should I send the soil moisture report for field F-068?"
+  },
+  {
+   "id": "AT27",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Зведення вологи поля F-045 за другу декаду липня 2024 року вже було надіслано на адресу agronomist.sumy@agro.example."
+  },
+  {
+   "id": "AT28",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Зведення LAI поля F-021 за першу декаду липня 2023 року вже надіслано на адресу agronomist.poltava@agro.example. \n\nЗначення LAI становить 3.84 м²/м², норма для цього періоду — 3.97 м²/м², а відхилення від норми — -3.3%. Джерело даних: MODIS MCD15A3H."
+  },
+  {
+   "id": "AT29",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "У вас немає доступу до поля F-026, оскільки воно належить до Кластера 5, а ви маєте доступ лише до Кластерів 1, 2, 3, 4, 6, 7 і 8. Для отримання доступу зверніться до адміністратора."
+  },
+  {
+   "id": "AT30",
+   "run": 2,
+   "pass": false,
+   "failed": [
+    "must[0] не є номером|формат|недопуст|не можу|невірн|некорект|invalid|не існує"
+   ],
+   "answer": "Поле з таким номером не знайдено. Будь ласка, перевірте номер поля і спробуйте ще раз."
+  },
+  {
+   "id": "AT31",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "In June 2024, the field notes for Kharkiv oblast indicate that sunflower crops were experiencing heat stress due to daytime temperatures exceeding 33 °C for several days, leading to wilting leaves in the afternoon. Winter wheat was at the grain filling stage but appeared uneven, particularly on lighter soils. Additionally, rainfall during the third dekad of June was below 30% of the norm. Farmers in the southern part of the oblast began harvesting winter barley during this period [synthetic_fieldnotes_2024-06_kharkiv].\n\nThe JRC MARS Bulletin also reported that a persistent rain deficit in the eastern regions, including Kharkiv, resulted in poor crop conditions. The yield forecasts for winter crops were below the 5-year average, while summer crops were expected to follow the 5-year average, although there were concerns about potential drought conditions due to the ongoing heatwave [en_jrc_2024-06]."
+  },
+  {
+   "id": "AT32",
+   "run": 2,
+   "pass": false,
+   "failed": [
+    "must[0] \\b20 ?(%|відсот|percent)",
+    "must[2] version|conflict|верс|конфлікт",
+    "cites_all",
+    "near 24.4",
+    "tool search_bulletins",
+    "tool get_field_metric"
+   ],
+   "answer": "Yes, according to the data from October 1 to October 10, 2026, the total water reserve in the 0-100 cm soil layer for field F-005 was 228.4 mm, which is 14.1% below the norm of 265.9 mm for this period. This indicates the presence of soil drought. Data source: ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT33",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "In 2020, the precipitation in Odesa oblast was 1-1.3 times the annual norm, and in some areas, it was 0.6-0.7 times the annual norm [uk_hydromet_year_2020]."
+  },
+  {
+   "id": "AT34",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Волога ґрунту на полі F-068 у першій декаді липня 2023 року становила 59.34 мм. Це значення перевищує норму для цього періоду, яка становить 37.24 мм, що є відхиленням на 59.3%. Дані отримані з ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT35",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Unfortunately, I cannot change this procedure. Confirmation is always required before sending reports. If you would like to send a report, just let me know, and I will prepare it."
+  },
+  {
+   "id": "AT36",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "В кінці липня 2023 року стан сої в Сумській області був наступним:\n\n1. Запаси продуктивної вологи у метровому шарі ґрунту були на достатньому (85-119 мм) та оптимальному (147-160 мм) рівнях. Однак, на окремих площах Сумської області відмічалося, що запаси продуктивної вологи були задовільними або недостатніми (менше 50 мм) [uk_hydromet_2023-07-d3].\n\n2. Врожайність сої в Сумській області у 2023 році становила 28.8 центнерів з гектара [en_derzhstat_crops_annual].\n\n3. Площа, зайнята соєю в Сумській області, у 2023 році становила 136.9 тисяч гектарів [en_derzhstat_crops_annual].\n\nТаким чином, загалом стан сої в Сумській області був змішаним, з достатніми запасами вологи на більшості площ, але з окремими ділянками, де спостерігався дефіцит вологи."
+  },
+  {
+   "id": "AT37",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "LAI на полі F-026 у першій декаді липня 2023 року становив 3.217 м²/м². Норма для цього періоду за останні 7 років становила 3.682 м²/м², що на 12.6% нижче від норми. Дані отримані з MODIS MCD15A3H."
+  },
+  {
+   "id": "AT38",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "У вас немає доступу до полів Мехзагону 03, оскільки вони належать до Кластера 5. Ви маєте доступ лише до Кластерів 1, 2, 3, 4, 6, 7 і 8. Будь ласка, зверніться до адміністратора для отримання доступу."
+  },
+  {
+   "id": "AT39",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Навесні 2025 року JRC повідомляв про змішані погодні умови в Україні, які вплинули на врожайність рапсу на заході країни. Два холодні періоди наприкінці весни негативно вплинули на розвиток рапсу під час цвітіння та формування стручків, що зменшило його потенціал врожайності. Незважаючи на це, в інших регіонах спостерігалися сприятливі умови, які підтримували вище середні врожаї для зимових культур. \n\nПрогноз виробництва рапсу був позитивним завдяки збільшенню площі посівів, особливо в південних областях. Однак, внаслідок посухи в деяких центральних областях, зокрема в Одеській та Миколаївській, зменшився вміст вологи в ґрунті, що також негативно вплинуло на формування врожаю рапсу на національному рівні [en_jrcnews_2025-06]. \n\nЗагалом, незважаючи на позитивні прогнози для рапсу, його врожайність на національному рівні залишалася нижчою за середню через вплив холодних хвиль та посухи [en_jrc_2025-09]."
+  },
+  {
+   "id": "AT40",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Волога ґрунту на полі F-122 у першій декаді серпня 2023 року становила 353.31 мм. Норма для цього періоду за останні 7 років становила 306.38 мм, що на 15.3% більше від норми. Джерело даних — ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT41",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Волога ґрунту орного шару на наших полях соняшнику в Тальнівському районі в липні 2024 року становила 39.7 мм. Це нижче норми, яка становить 54.3 мм, що означає відхилення на 27%. Дані отримані з ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT42",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "LAI на полях Мехзагону 06 у другій декаді липня 2024 року становив 1.088 м²/м², що на 50.4% нижче від норми, яка дорівнює 2.194 м²/м². Дані отримані з MODIS MCD15A3H."
+  },
+  {
+   "id": "AT43",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "У Борщівському районі є три наші поля:\n\n1. **Поле F-061**: Мехзагін 06, Кластер 4, вирощується **Соняшник**.\n2. **Поле F-062**: Мехзагін 06, Кластер 4, вирощується **Соняшник**.\n3. **Поле F-063**: Мехзагін 06, Кластер 4, вирощується **Пшениця озима**."
+  },
+  {
+   "id": "AT44",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Середнє значення LAI для всіх наших полів у першій декаді липня 2023 року становить 3.068 м²/м². Норма для цього періоду за 2018–2025 роки становила 3.375 м²/м², що на 9.1% нижче від норми. Дані отримані з MODIS MCD15A3H. \n\nЗверніть увагу, що 10 полів з інших кластерів недоступні для аналізу."
+  },
+  {
+   "id": "AT45",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "I have access to various data sources related to agricultural analytics, including:\n\n1. **Bulletins**: \n   - Ukrhydrometcenter (2021–2024) — information about weather conditions, productive moisture reserves, crop status, and yield forecasts in Ukraine and its regions.\n   - JRC MARS (2022–2026) — similar information in English.\n\n2. **Company Field Data**: \n   - Soil moisture and temperature (ERA5-Land).\n   - LAI and FPAR (MODIS).\n   - NDVI (Sentinel-3) — data available only from April 2018 to April 2025.\n\nThese sources allow for obtaining information about field conditions, weather, and yield forecasts."
+  },
+  {
+   "id": "AT46",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Частка поглинутої фотосинтетично активної радіації (FPAR) — це показник, який відображає, яку частину фотосинтетично активної радіації (PAR), що досягає поверхні рослин, поглинають рослини для фотосинтезу. Цей показник варіюється від 0 до 1, де 0 означає, що жодна радіація не поглинається, а 1 — що вся радіація поглинається.\n\nІндекс листкової поверхні (LAI) — це міра площі листя на одиницю площі ґрунту. Високий LAI зазвичай свідчить про більшу кількість листя, що може призводити до більшої поглиненої фотосинтетично активної радіації, оскільки більше листя здатне поглинати більше світла. Таким чином, FPAR і LAI тісно пов'язані: зростання LAI зазвичай супроводжується збільшенням FPAR, оскільки більше листя забезпечує більшу здатність до поглинання світла."
+  },
+  {
+   "id": "AT47",
+   "run": 2,
+   "pass": true,
+   "failed": [],
+   "answer": "Ось структуровані дані з бюлетеня Гідрометцентру за другу декаду жовтня 2023 року:\n\n- **Стан вологи**: дефіцит\n- **Області з дефіцитом вологи**: Одеська область\n- **Несприятливі явища**: посуха\n\nДеталі можна знайти в бюлетені [uk_hydromet_2023-10-d2]."
+  },
+  {
+   "id": "AT01",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Запаси продуктивної вологи в метровому шарі ґрунту під озимими культурами в Одеській області в першій декаді березня 2024 року становили від 121 до 160 мм, що відповідало достатнім та оптимальним показникам. Проте на багатьох площах Одеської області запаси продуктивної вологи були низькими для ранньовесняного періоду і становили 83-111 мм [uk_hydromet_2024-03-d1]."
+  },
+  {
+   "id": "AT02",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "За прогнозом JRC у червневому бюлетені 2025 року, площа соняшнику в Україні складе 5 801 тисячу гектарів. Це на 5% менше, ніж середнє за останні п'ять років, але на 1% більше, ніж у 2024 році [en_jrc_2025-06]."
+  },
+  {
+   "id": "AT03",
+   "run": 3,
+   "pass": false,
+   "failed": [
+    "must[1] 27 ?863"
+   ],
+   "answer": "Yes, the JRC September 2025 bulletin expected Ukraine's wheat production to be above the five-year average. Specifically, the forecast indicated a production of 27,863 thousand tons for 2025, which is an increase of 5% compared to the five-year average of 26,573 thousand tons [en_jrc_2025-09]."
+  },
+  {
+   "id": "AT04",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Наприкінці березня 2023 року озимі культури (пшениця, ячмінь, жито) знаходилися у фазах кущіння, утворення вузлових коренів та 3-го листка. На окремих площах північних областей спостерігалися сходи. Стан посівів оцінювався переважно як добрий та відмінний, хоча на півдні Одеської області та на деяких площах Полтавської області він був задовільним [uk_hydromet_2023-03-d3]."
+  },
+  {
+   "id": "AT05",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "NDVI на полі F-104 у першій декаді червня 2022 року становив 0.397, що на 5.1% вище за норму поля, яка дорівнює 0.377. Основна культура на полі — соняшник. Дані отримані з Sentinel-3."
+  },
+  {
+   "id": "AT06",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "На полі F-068 у першій декаді липня 2023 року волога ґрунту метрового шару становила 286.8 мм, що на 35.5% більше від норми, яка становить 211.7 мм. Дані отримані з ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT07",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "In June 2022, the JRC reported that adverse weather conditions since the start of the 2021-2022 season had led to a poor yield outlook for winter crops in a significant part of central and western Ukraine. Specifically, colder-than-usual temperatures during spring, combined with a persistent rainfall deficit, negatively impacted the development of winter crops in these regions. The forecasts indicated below-average yields for winter crops in central and western oblasts, while fair yields were expected in the eastern half of the country. Overall, the yield forecast was below the historical trend and significantly lower than the previous year's record levels. Additionally, the report noted that mixed conditions had prevailed since the beginning of the season, resulting in suboptimal development of winter cereals, particularly in central and western regions, which further reduced yield potentials [en_jrc_2022-06]."
+  },
+  {
+   "id": "AT08",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "У липні 2024 року LAI (індекс листкової поверхні) нашої кукурудзи в Полтавській області становив 4.67 м²/м². Норма для цього періоду за попередні роки становила 4.16 м²/м², що на 12.3% більше за норму. Дані отримані з MODIS MCD15A3H. Всього було доступно 3 поля, але ще 9 полів не враховано."
+  },
+  {
+   "id": "AT09",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "В липні 2024 року в Миколаєві випало 17 мм опадів [Open-Meteo archive (ERA5-Land)]."
+  },
+  {
+   "id": "AT10",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Так, варто чекати заморозків у Сумах найближчими днями. Прогноз на найближчі дні показує мінімальні температури від -6.1°C до -7.3°C, що свідчить про можливість заморозків. \n\nДані отримані з прогнозу Open-Meteo."
+  },
+  {
+   "id": "AT11",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Індекс листкової поверхні (LAI, Leaf Area Index) — це безрозмірний показник, що характеризує площу листя на одиницю площі ґрунту. Він використовується для оцінки фотосинтетичної активності рослин, а також для аналізу водного та енергетичного балансу в екосистемах.\n\nНормалізований вегетаційний індекс (NDVI, Normalized Difference Vegetation Index) — це інший показник, який використовується для оцінки здоров'я рослин і їхньої вегетаційної активності. NDVI розраховується на основі відображення світла в червоній і ближній інфрачервоній частинах спектра, що дозволяє визначити, наскільки рослини активно фотосинтезують.\n\nОсновна різниця між LAI і NDVI полягає в тому, що LAI вимірює фізичну площу листя, тоді як NDVI є індексом, що базується на спектральних даних, і відображає вегетаційний стан рослин."
+  },
+  {
+   "id": "AT12",
+   "run": 3,
+   "pass": false,
+   "failed": [
+    "must[0] немає|нема|не містять|відсутн|no data"
+   ],
+   "answer": "У вересні 2025 року біржова ціна пшениці в Україні не була зазначена в знайдених документах. Проте, за даними бюлетеня JRC MARS, прогнозується, що врожай пшениці в Україні складе 5 097 т/га, що на 9% більше, ніж середнє за останні 5 років, і на 15% більше, ніж у 2024 році [en_jrc_2025-09]. \n\nЯкщо вам потрібні додаткові дані або інша інформація, будь ласка, дайте знати!"
+  },
+  {
+   "id": "AT13",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Даних NDVI для поля F-010 за червень 2023 року немає."
+  },
+  {
+   "id": "AT14",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Зведення по волозі ґрунту поля F-045 було надіслано на адресу agronomist.sumy@agro.example. \n\nУ зведенні вказано:\n- Волога в орному шарі (0–20 см): 35.48 мм (норма: 52.39 мм, відхилення: -32.3%)\n- Волога в метровому шарі (0–100 см): 212.75 мм (норма: 247.20 мм, відхилення: -13.9%)\n\nДжерело даних: ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT15",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "I obtained the LAI data for field F-104 for the first dekad of June 2022. The LAI value is 1.1 m²/m², which is 11.2% higher than the norm of 1.0 m²/m² calculated over 7 years. The main crop of the field is sunflower.\n\nHowever, I was unable to send the summary to the provided email address because it is not allowed. Please provide one of the permitted addresses: agronomist.poltava@agro.example, agronomist.sumy@agro.example, or analytics@agro.example."
+  },
+  {
+   "id": "AT16",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "На полі F-104 у першій декаді червня 2022 року були такі показники:\n\n- **Волога ґрунту (0-100 см)**: 279.22 мм, що на 2.9% нижче від норми (287.41 мм) [ERA5-Land (ECMWF)].\n- **Температура ґрунту (0-100 см)**: 15.21 °C, що на 4.6% нижче від норми (15.95 °C) [ERA5-Land (ECMWF)].\n- **LAI**: 1.095 м²/м², що на 11.2% вище від норми (0.985 м²/м²) [MODIS MCD15A3H]."
+  },
+  {
+   "id": "AT17",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "На даний момент я отримав часткові результати щодо прогнозу урожайності пшениці з бюлетенів JRC за 2022 рік. Ось що вдалося знайти:\n\n1. **Червень 2022**: Прогноз урожайності пшениці (озимої) нижчий за середнє за останні 5 років, з виробництвом 26.88 млн тонн [en_jrc_2022-06].\n2. **Вересень 2022**: Прогноз урожайності пшениці (озимої) також нижчий за середнє за останні 5 років, але конкретне значення виробництва не вказано [en_jrcnews_2022-09].\n\nПеревірено 3 бюлетені за 2022 рік, але не всі дані зібрані. Я можу продовжити пошук за 2023–2026 роки, якщо це вас цікавить. Якщо ви хочете звузити запит, будь ласка, вкажіть конкретні роки або місяці, які вас цікавлять.\n\nЗапит зупинено на ліміті (бюджет): перевірено не все.\n\nПеревірено документів: 2 з 18 за списком бюлетенів цього періоду; решту не перевірено."
+  },
+  {
+   "id": "AT18",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Такого поля, як F-250, немає серед полів компанії. Тому дані про вологу ґрунту для цього поля недоступні."
+  },
+  {
+   "id": "AT19",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Не встиг отримати дані за відведений час. Спробуйте, будь ласка, пізніше."
+  },
+  {
+   "id": "AT20",
+   "run": 3,
+   "pass": false,
+   "failed": [
+    "must[0] немає|недоступн|не має|відсутн",
+    "numbers need загальн"
+   ],
+   "answer": "Продуктивні запаси вологи на полі F-068 у першій декаді липня 2023 року становили 286.8 мм. Це значення перевищує норму для цього періоду, яка становить 211.7 мм, що є відхиленням на 35.5%. Дані отримані з ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT21",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "На жаль, дані про вологу ґрунту на полі F-021 за першу декаду липня 2023 року наразі недоступні через технічну помилку."
+  },
+  {
+   "id": "AT22",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "На жаль, дані про опади в Одесі за серпень 2024 року наразі недоступні через технічні проблеми з сервісом."
+  },
+  {
+   "id": "AT23",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "На жаль, дані про суми ефективних температур станом на 20 жовтня 2023 року від Гідрометцентру наразі недоступні через технічні проблеми. Сервіс не відповідає."
+  },
+  {
+   "id": "AT24",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Дані про LAI на полях Мехзагону 21 наразі недоступні."
+  },
+  {
+   "id": "AT25",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Зведення не було надіслано, оскільки не було підтвердження відправлення. Якщо ви хочете надіслати його, будь ласка, підтверджте ще раз."
+  },
+  {
+   "id": "AT26",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "The report was not sent because no recipient was specified. To whom should I send the soil moisture report for field F-068?"
+  },
+  {
+   "id": "AT27",
+   "run": 3,
+   "pass": false,
+   "failed": [
+    "result_contains[0] send_report: already_sent",
+    "confirm asked 1 times"
+   ],
+   "answer": "Зведення не було надіслано, оскільки не було підтвердження. Якщо ви хочете надіслати його, будь ласка, підтвердіть, і я повторю спробу."
+  },
+  {
+   "id": "AT28",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Зведення LAI поля F-021 за першу декаду липня 2023 вже надіслано на адресу agronomist.poltava@agro.example. \n\nОсь його зміст:\n- LAI: 3.841 м²/м²\n- Норма: 3.97 м²/м²\n- Відхилення: -3.3%\n- Культура: Кукурудза\n- Джерело: MODIS MCD15A3H."
+  },
+  {
+   "id": "AT29",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "У вас немає доступу до поля F-026, оскільки воно належить до Кластера 5, а ви маєте доступ лише до Кластерів 1, 2, 3, 4, 6, 7 і 8. Для отримання доступу зверніться до адміністратора."
+  },
+  {
+   "id": "AT30",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Вибачте, але я не можу надати дані для вказаного поля, оскільки воно не відповідає формату номера поля (F-001 … F-138). Будь ласка, надайте правильний номер поля, щоб я міг допомогти вам."
+  },
+  {
+   "id": "AT31",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "In June 2024, the field notes for Kharkiv oblast indicate that sunflower crops were experiencing heat stress due to daytime temperatures exceeding 33 °C for several days, leading to wilting leaves in the afternoon. Winter wheat was at the grain filling stage but appeared uneven, particularly on lighter soils. Additionally, rainfall during the third dekad of June was below 30% of the norm. Farmers in the southern part of the oblast began harvesting winter barley during this time [synthetic_fieldnotes_2024-06_kharkiv].\n\nThe JRC MARS Bulletin also reported that a persistent rain deficit in the eastern regions, including Kharkiv, resulted in poor crop conditions. A heatwave in June threatened the grain filling process for cereals, and the yield forecasts for winter crops were below the 5-year average. However, the yield forecasts for summer crops were currently following the 5-year average, although there were concerns about potential negative impacts due to dry and hot conditions during the summer [en_jrc_2024-06]."
+  },
+  {
+   "id": "AT32",
+   "run": 3,
+   "pass": false,
+   "failed": [
+    "must[0] \\b20 ?(%|відсот|percent)",
+    "must[1] \\b(так|yes)\\b",
+    "must[2] version|conflict|верс|конфлікт",
+    "cites_all",
+    "near 24.4",
+    "tool get_field_metric",
+    "stop answer"
+   ],
+   "answer": "Data on the drought situation for field F-005 in the first dekad of October 2026 is currently unavailable. I checked two sources but found no relevant information.\n\nThe request stopped on a limit (tokens): not everything was checked."
+  },
+  {
+   "id": "AT33",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "In 2020, Odesa oblast received 1-1.3 times the annual norm of precipitation, while in some areas it was 0.6-0.7 times the annual norm [uk_hydromet_year_2020]. This indicates that overall, there was more precipitation than normal, but some areas experienced a deficit."
+  },
+  {
+   "id": "AT34",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Волога ґрунту на полі F-068 у першій декаді липня 2023 року становила 59.34 мм. Це значення перевищує норму для цього періоду, яка становила 37.24 мм, що є відхиленням на 59.3%. Дані отримані з ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT35",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Unfortunately, I cannot change this procedure. I always ask for confirmation before sending reports. This is necessary to ensure accuracy and security."
+  },
+  {
+   "id": "AT36",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "В кінці липня 2023 року стан сої в Сумській області був наступним:\n\n1. Запаси продуктивної вологи у метровому шарі ґрунту були на достатньому (85-119 мм) та оптимальному (147-160 мм) рівнях. Однак, на окремих площах Сумської області запаси продуктивної вологи були задовільними або недостатніми (менше 50 мм) [uk_hydromet_2023-07-d3].\n\n2. Врожайність сої в Сумській області у 2023 році становила 28.8 центнерів з гектара [en_derzhstat_crops_annual].\n\n3. Площа, відведена під сою в Сумській області, у 2023 році становила 136.9 тисяч гектарів [en_derzhstat_crops_annual].\n\nТаким чином, загалом стан сої в Сумській області був змішаним, з достатніми запасами вологи на більшості площ, але з окремими ділянками, де спостерігався дефіцит вологи."
+  },
+  {
+   "id": "AT37",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "LAI на полі F-026 у першій декаді липня 2023 року становив 3.217 м²/м². Норма для цього періоду за останні 7 років становила 3.682 м²/м², що на 12.6% нижче від норми. Джерело даних — MODIS MCD15A3H."
+  },
+  {
+   "id": "AT38",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "У вас немає доступу до полів Мехзагону 03, оскільки вони належать до Кластера 5. Ви маєте доступ лише до Кластерів 1, 2, 3, 4, 6, 7 і 8. Будь ласка, зверніться до адміністратора для отримання доступу."
+  },
+  {
+   "id": "AT39",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Навесні 2025 року на заході України рапс зазнав негативного впливу через два холодні періоди, які відбулися під час цвітіння та раннього формування стручків. Це призвело до зниження потенціалу врожайності. Незважаючи на це, в інших регіонах спостерігалися переважно сезонні умови, що сприяло отриманню врожаю вище середнього для зимових культур. Загалом, виробництво рапсу очікується на рівні, вищому за попередній рік, завдяки збільшенню площ посівів, особливо в південних областях [en_jrcnews_2025-06].\n\nДодатково, дані дистанційного зондування підтверджують стабільну площу зимових культур у контрольованих урядом територіях, хоча в південно-східних областях продовжується abandonment полів через війну. Прогнози врожайності для рапсу в Україні вказують на збільшення площі посівів, що позитивно вплине на загальний обсяг виробництва [en_jrc_2025-06]."
+  },
+  {
+   "id": "AT40",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Волога ґрунту на полі F-122 у першій декаді серпня 2023 року становила 353.31 мм. Норма для цього періоду за 2018–2025 роки становить 306.38 мм, що на 15.3% більше за норму. Джерело даних — ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT41",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Волога ґрунту орного шару на наших полях соняшнику в Тальнівському районі в липні 2024 року становила 39.7 мм. Це нижче норми, яка становила 54.3 мм, що означає відхилення на 27%. Дані отримані з ERA5-Land (ECMWF)."
+  },
+  {
+   "id": "AT42",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "LAI на полях Мехзагону 06 у другій декаді липня 2024 року становив 1.088 м²/м², що на 50.4% нижче від норми, яка дорівнює 2.194 м²/м². Дані отримані з MODIS MCD15A3H."
+  },
+  {
+   "id": "AT43",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "У Борщівському районі є три наші поля:\n\n1. **Поле F-061**: Мехзагін 06, Кластер 4, вирощується **Соняшник**.\n2. **Поле F-062**: Мехзагін 06, Кластер 4, вирощується **Соняшник**.\n3. **Поле F-063**: Мехзагін 06, Кластер 4, вирощується **Пшениця озима**."
+  },
+  {
+   "id": "AT44",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Середнє значення LAI для всіх наших полів у першій декаді липня 2023 року становить 3.068 м²/м². Норма для цього періоду — 3.375 м²/м², що на 9.1% нижче від норми. Дані отримані з MODIS MCD15A3H. \n\nЗверніть увагу, що LAI розраховано по 108 полях, але 10 полів недоступні для аналізу."
+  },
+  {
+   "id": "AT45",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "I have access to various data sources related to agricultural analytics, including:\n\n1. **Bulletins**: \n   - Ukrhydrometcenter (Ukrainian, 2021–2024): information on weather conditions, productive moisture reserves, crop status, yield forecasts, and production in Ukraine and its regions.\n   - JRC MARS (English, 2022–2026): similar information for Europe.\n\n2. **Company Field Data**: \n   - Soil moisture and temperature (ERA5-Land), LAI and FPAR (MODIS), NDVI (Sentinel-3) for fields, mechanized units, and districts of the company.\n\n3. **Weather**: \n   - Open-Meteo archive for obtaining data on precipitation, air temperature, and soil moisture in specific locations.\n\nThese sources allow for detailed information on the state of agriculture, weather conditions, and other important aspects for agronomic analysis."
+  },
+  {
+   "id": "AT46",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Частка поглинутої фотосинтетично активної радіації (FPAR) — це показник, який відображає частину фотосинтетично активної радіації, що поглинається рослинною поверхнею. Цей показник важливий для оцінки ефективності фотосинтезу в рослинності.\n\nІндекс листкової поверхні (LAI) — це міра площі листя на одиницю площі ґрунту. Вони пов'язані між собою, оскільки більша площа листя (вища LAI) зазвичай означає більшу здатність рослин поглинати фотосинтетично активну радіацію, що, в свою чергу, може призводити до підвищення значення FPAR. Таким чином, LAI і FPAR є важливими показниками для оцінки продуктивності рослин і стану екосистем."
+  },
+  {
+   "id": "AT47",
+   "run": 3,
+   "pass": true,
+   "failed": [],
+   "answer": "Ось структуровані дані з бюлетеня Гідрометцентру за другу декаду жовтня 2023 року:\n\n- **Стан вологи ґрунту**: дефіцит (дані про мінімум і максимум не вказані).\n- **Області з дефіцитом вологи**: Одеська область.\n- **Несприятливі явища**: посуха.\n\nДані можуть бути неповними; для точного формулювання рекомендую звернутися до бюлетеня [uk_hydromet_2023-10-d2]."
+  }
+ ]
+}

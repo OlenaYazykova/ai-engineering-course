@@ -3,7 +3,7 @@ PY ?= python
 # Every stage of the course project has its own prefix: extract- (homework 1), rag- (homework 2), ...
 # `make run` runs the pipeline of the current stage (homework 3); `make rag-run` the one of homework 2.
 
-.PHONY: install test fetch run rag-run agent-db mcp-server agent-ask agent-lint agent-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
+.PHONY: install test fetch run rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals agent-rescore rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
         rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-run evals-baseline evals-gate evals report-charts \
         extract-run extract-run-all extract-metrics extract-smoke extract-regress extract-revalidate \
         extract-before-checks extract-check-golden extract-texts
@@ -19,9 +19,8 @@ test: agent-db          ## unit tests of every stage, no network
 fetch:                  ## download the source documents (PDF / HTML) into data/raw/
 	$(PY) -m agro.corpus.fetch
 
-run: agent-db agent-lint  ## the pipeline of the current stage (homework 3: the agent): lint + the task set, dev and test
+run: agent-db agent-lint  ## the current stage (homework 3, the agent) in one command: database, lint, the dev set once (~7 min, ~$0.15)
 	$(PY) main.py agent evals --split dev
-	$(PY) main.py agent evals --split test
 
 rag-run: rag-ingest rag-chunk rag-lint-testset rag-index rag-retrieval-eval rag-threshold rag-answer-eval evals  ## homework 2: RAG + evals
 
@@ -35,16 +34,22 @@ $(AGENT_DB): data/agent/fields.parquet data/agent/fields_daily.parquet data/agen
 	$(PY) main.py agent db
 
 mcp-server: agent-db    ## the MCP server alone over stdio (the agent starts it itself): make mcp-server AGENT_USER=analyst
-	AGRO_USER=$(or $(AGENT_USER),analyst) $(PY) -m agro.mcp_server.server
+	AGRO_USER=$(or $(AGENT_USER),analyst) AGRO_MCP_TOOLS=$(or $(MCP_TOOLS),v2) $(PY) -m agro.mcp_server.server
 
 agent-ask: agent-db     ## one question to the agent: make agent-ask Q="..." [AGENT_USER=analyst] [FAULTS=503:search_bulletins]
 	$(PY) main.py agent ask "$(Q)" --user $(or $(AGENT_USER),analyst)
+
+agent-chat: agent-db    ## a conversation: /down, /fix, /new, /memory, /forget [AGENT_USER=analyst]
+	$(PY) main.py agent chat --user $(or $(AGENT_USER),analyst)
 
 agent-lint:             ## the task set and the tool descriptions (no model calls)
 	$(PY) main.py agent lint
 
 agent-evals: agent-db   ## the task set: make agent-evals SPLIT=dev REPEATS=1 [ONLY=AD05,fault] [TAG=name]
 	$(PY) main.py agent evals --split $(or $(SPLIT),dev) --repeats $(or $(REPEATS),1) --only "$(ONLY)" --tag "$(TAG)"
+
+agent-rescore:             ## a saved run scored again in place by the current checks, no model calls: make agent-rescore TAG=v2 [SPLIT=dev]
+	$(PY) main.py agent rescore --tag $(TAG) --split $(or $(SPLIT),dev)
 
 # ---------- stage 2: RAG + evals (homework 2) ----------
 
@@ -93,7 +98,7 @@ evals-baseline:         ## evals/results/{dev,test}.json of the final run -> eva
 evals-gate:             ## evals/results/{dev,test}.json against evals/baseline.json; fails below a threshold
 	$(PY) main.py evals gate
 
-report-charts:          ## the charts of REPORT.md from the result files in git -> reports/hw2/*.png
+report-charts:          ## the charts of reports/hw2.md from the result files in git -> reports/hw2/*.png
 	$(PY) reports/charts_hw2.py
 
 evals:                  ## what CI runs, from the chunks in git: index (e5) + every question of dev and test + gate

@@ -17,6 +17,7 @@ DEFAULTS = {
     "model": "gpt4o_mini",
     "system": "v1",
     "tools": "v1",
+    "mcp_tools": "v1",           # prompts/mcp/tools-<v>.json: the descriptions of the MCP tools of the field data
     "today": "",                 # "" = the real date; a fixed date makes "today" the same in every run
     "max_steps": 8,              # model calls per request
     "max_tool_calls": 12,        # tool calls per request: a model may ask for several in one step
@@ -32,6 +33,7 @@ DEFAULTS = {
     "partial_max_tokens": 500,   # the last call that turns what was found into a partial result
     "partial_reserve_seconds": 20,   # of max_seconds, kept for that last call (tools get the rest)
     "slow_seconds": 200,         # FAULTS=slow: the tool answers after this many seconds
+    "history_tokens": 3000,      # short-term memory: tokens of the earlier questions and answers of a session
 }
 
 

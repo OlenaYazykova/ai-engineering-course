@@ -29,10 +29,12 @@ METRICS_URI = "agro://metrics"
 _PREFIX = re.compile(r"^Error executing tool \S+: ")
 
 
-def server_params(user: str) -> StdioServerParameters:
-    """Whose data the server shows is set here, by the host, not by the model."""
+def server_params(user: str, version: str = "v1") -> StdioServerParameters:
+    """Whose data the server shows is set here, by the host, not by the model; version = the descriptions of the
+    tools (prompts/mcp/tools-<version>.json)."""
     return StdioServerParameters(command=sys.executable, args=["-m", "agro.mcp_server.server"], cwd=str(ROOT),
-                                 env={**os.environ, "AGRO_USER": user, "PYTHONPATH": str(ROOT)})
+                                 env={**os.environ, "AGRO_USER": user, "AGRO_MCP_TOOLS": version,
+                                      "PYTHONPATH": str(ROOT)})
 
 
 def error_of(text: str) -> Exception:
@@ -48,13 +50,13 @@ def error_of(text: str) -> Exception:
 
 
 class MCPTools:
-    def __init__(self, user: str = "analyst", timeout: float = 20, start_timeout: float = 60):
+    def __init__(self, user: str = "analyst", timeout: float = 20, start_timeout: float = 60, version: str = "v1"):
         self.timeout = timeout
         self.closed = False
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
         self.thread.start()
-        self.client = Client(server_params(user))
+        self.client = Client(server_params(user, version))
         try:
             self._run(self.client.__aenter__(), start_timeout)
             self.tools = {t.name: t for t in self._run(self.client.list_tools(), start_timeout).tools}

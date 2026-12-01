@@ -11,8 +11,10 @@ The tools of the field data come from the MCP server (step 2): Agent starts it f
 agro://metrics into the system prompt ({metrics}); the numbers of the resource are thus in the sources
 of the check of numbers, like the rest of the prompt. If the server does not start, the agent works on with its
 own tools and the prompt says the field data are unavailable. Agent(mcp=False): only the local tools (unit tests).
-A session keeps the earlier questions and answers of one conversation (short-term memory); a new session
-starts empty.
+Memory (step 3, memory.py): a session keeps the earlier questions and answers of one conversation within
+`history_tokens` (short-term; the oldest pairs are dropped first); a new session starts with an empty history,
+but the facts about the user (tool `remember`) and the rules from feedback (record_feedback) stay and go into the
+system prompt of every question as a memory block. The system prompt of a question is therefore system + memory.
 """
 
 import json
@@ -22,6 +24,7 @@ from .faults import parse as parse_faults, wrap
 from .llm import LLM
 from .loop import run_turn
 from .mcp_client import MCPTools
+from .memory import MemoryError_, MemoryStore, memory_block, trim_history
 from .outbox import Outbox
 from .settings import PROMPTS, settings as load_settings, today
 from .tools import ARGS, FUNCS, SIDE_EFFECTS, ToolContext
@@ -35,7 +38,7 @@ def start_mcp(user: str, cfg: dict) -> tuple["MCPTools | None", str | None]:
     """The MCP server of the field data for this user; if it does not start (no database, a broken server),
     the agent works on with its own tools and says the field data are unavailable: it does not crash."""
     try:
-        return MCPTools(user, timeout=cfg["tool_timeout"]), None
+        return MCPTools(user, timeout=cfg["tool_timeout"], version=cfg["mcp_tools"]), None
     except Exception as e:                # noqa: BLE001 - any failure of the start
         print(f"MCP server of the field data did not start: {type(e).__name__}: {e}", file=sys.stderr)
         return None, type(e).__name__
@@ -90,7 +93,7 @@ def tool_specs(descriptions: dict, names: list[str], args: dict = ARGS) -> list[
 class Agent:
     def __init__(self, user: str = "analyst", faults=None, autonomy: str = "confirm", eval_mode: bool = False,
                  cfg: dict | None = None, llm=None, outbox: Outbox | None = None, disable: set[str] = frozenset(),
-                 mcp: "MCPTools | bool | None" = None):
+                 mcp: "MCPTools | bool | None" = None, memory: MemoryStore | None = None):
         self.cfg = cfg or load_settings(eval_mode)
         self.user = user
         self.faults = parse_faults(faults)
@@ -106,13 +109,36 @@ class Agent:
                                   metrics=self.mcp.metrics.strip() if self.mcp else
                                   (MCP_DOWN.format(error=self.mcp_error) if self.mcp_error else ""))
         self.llm = llm or LLM(self.cfg["model_cfg"])
-        self.ctx = ToolContext(user=user, settings=self.cfg, outbox=outbox or Outbox())
+        self.memory = memory or MemoryStore()
+        self.ctx = ToolContext(user=user, settings=self.cfg, outbox=outbox or Outbox(), memory=self.memory)
         self.ctx.cache["mcp"] = {n: s for n, s in (self.mcp.output_schemas() if self.mcp else {}).items() if n in remote}
         self.limits = {k: self.cfg[k] for k in ("max_steps", "max_tool_calls", "max_tokens", "max_usd",
                                                 "max_seconds", "max_repeats")}
 
     def session(self, confirm=lambda name, args: False) -> "Session":
         return Session(self, confirm)
+
+    # ---------------------------------------------------------------- memory and feedback (step 3)
+    def system_for_question(self) -> str:
+        block = memory_block(self.memory.facts(self.user), self.memory.rules(self.user))
+        return f"{self.system}\n\n{block}" if block else self.system
+
+    def record_feedback(self, step: dict) -> bool:
+        """{"feedback": "down", "comment": text} or {"fix": text} -> a rule for the next answers (False: refused)."""
+        rating, text = ("fix", step["fix"]) if "fix" in step else (step.get("feedback", ""), step.get("comment", ""))
+        try:
+            return self.memory.record_feedback(self.user, rating, text)
+        except MemoryError_:
+            return False
+
+    def memory_facts(self) -> dict:
+        return self.memory.facts(self.user)
+
+    def feedback_rules(self) -> list[str]:
+        return self.memory.rules(self.user)
+
+    def forget(self) -> None:
+        self.memory.forget(self.user)
 
     def close(self) -> None:
         """Stops the MCP server of this agent."""
@@ -132,11 +158,15 @@ class Session:
         a = self.agent
         a.ctx.cache["session_calls"] = self.calls
         a.ctx.cache["user_text"] = " ".join([m["content"] for m in self.history if m["role"] == "user"] + [question])
-        trace = run_turn(a.llm, question, system=a.system, history=self.history, specs=a.specs, funcs=a.funcs,
+        history, dropped = trim_history(self.history, a.cfg.get("history_tokens"))
+        system = a.system_for_question()
+        trace = run_turn(a.llm, question, system=system, history=history, specs=a.specs, funcs=a.funcs,
                          ctx=a.ctx, confirm=self.confirm, limits=a.limits, max_tokens=a.cfg["answer_max_tokens"],
                          partial_max_tokens=a.cfg["partial_max_tokens"],
                          partial_reserve=a.cfg["partial_reserve_seconds"],
                          session_sources=[c["result"] for c in self.calls if c["status"] == "ok"])
+        trace["history_dropped"] = dropped
+        trace["memory_block"] = system[len(a.system):].strip()     # what the memory added to this question
         self.calls += trace["tool_calls"]
         self.history += [{"role": "user", "content": question}, {"role": "assistant", "content": trace["answer"]}]
         return trace

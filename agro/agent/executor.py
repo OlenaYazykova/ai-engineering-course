@@ -6,8 +6,11 @@ and says what to do next, and a status for the trace and the checks:
     ok              the result, as JSON
     unknown_tool    the model asked for a tool it does not have
     invalid_args    broken JSON or arguments that fail the tool's Pydantic model (the model can fix them)
+    invalid_args    also a period, a metric or a list / group of fields the user did not ask for (guards.py;
+                    rec["guard"] = period / metric / scope); a unit is passed as the data name it
     blocked         a side effect the person did not confirm: nothing was done
-    needs_input     a side effect with an argument the user did not give (tools.FROM_USER): nothing was done
+    needs_input     a side effect with an argument the user did not give (tools.FROM_USER), empty or guessed:
+                    nothing was done, the model asks the user
     invalid_args    also: a report whose subject or body has numbers no tool returned (ctx.cache["sources"]):
                     nothing was sent, the person is not even asked
     denied          403: the user has no access; not retried, not to be worked around
@@ -17,6 +20,7 @@ and says what to do next, and a status for the trace and the checks:
     error           an unexpected exception of the tool
     schema_error    the result does not match the tool's result model (a changed or missing field)
     connection_lost the side effect was done but its answer was lost (a second identical call is safe)
+A search whose result holds an instruction for the model (overlay.py) gets "injection": true in the record.
     not_found       404 of the MCP server: no such field, or no data for the period
 
 Tools of the MCP server (ctx.cache["mcp"] = {name: outputSchema}): the host only parses the JSON of the
@@ -38,6 +42,7 @@ from pydantic import ValidationError
 from .numbers import unverified_numbers
 
 from .faults import ConnectionLost
+from .guards import DATED, METRIC_TOOLS, SCOPE_TOOLS, canonical_unit, metric_problem, period_problem, scope_problem
 from .tools import (ARGS, FROM_USER, RESULTS, SIDE_EFFECTS, Denied, InvalidArgs, NotFound, ToolContext, ToolHTTPError,
                     ToolTimeout, existing_report)
 
@@ -95,6 +100,23 @@ def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confirm=lam
         parsed = json.loads(raw_args or "{}")
         if name in mcp and not isinstance(parsed, dict):
             return done("invalid_args", "ERROR: the arguments must be a JSON object; fix the call")
+        missing = [f for f in FROM_USER.get(name, ())
+                   if isinstance(parsed, dict) and not str(parsed.get(f) or "").strip()]
+        if missing:                   # not given by the user: the code asks for it, not the schema and not the model
+            return done("needs_input", f"NOT DONE: the user did not give {', '.join(missing)}; nothing was sent. "
+                                       f"Ask the user for it (whom to send it to); do not choose it yourself.")
+        if isinstance(parsed, dict) and parsed.get("unit"):     # the same unit as the data name it (guards.py)
+            parsed["unit"] = canonical_unit(parsed["unit"])
+        said = ctx.cache.get("user_text")
+        if isinstance(parsed, dict) and said is not None:      # what the user did not ask for (guards.py)
+            memory = getattr(ctx, "memory", None)
+            layer = memory.facts(ctx.user).get("layer") if memory is not None else None
+            for guard, problem in (("period", name in DATED and period_problem(parsed, said)),
+                                   ("metric", name in METRIC_TOOLS and metric_problem(parsed, said, layer)),
+                                   ("scope", name in SCOPE_TOOLS and scope_problem(parsed, said))):
+                if problem:
+                    rec["guard"] = guard
+                    return done("invalid_args", problem)
         args = parsed if name in mcp else ARGS[name].model_validate(parsed)   # MCP: validated on the server
     except json.JSONDecodeError as e:
         return done("invalid_args", f"ERROR: the arguments are not valid JSON ({e.msg}); fix the call")
@@ -151,7 +173,8 @@ def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confirm=lam
                 return done("deadline", "ERROR: the time of the whole request ran out while waiting for "
                                         f"{name}. Do not call more tools.")
             if isinstance(e, InvalidArgs):
-                return done("invalid_args", f"ERROR: invalid arguments of {name} (the server): {e}. Fix the call "
+                where = " (the server)" if name in mcp else ""
+                return done("invalid_args", f"ERROR: invalid arguments of {name}{where}: {e}. Fix the call "
                                             "or explain to the user why it cannot be done.")
             if isinstance(e, NotFound):
                 return done("not_found", f"NOT FOUND ({e}). Tell the user there are no such data; do not guess "
@@ -191,4 +214,6 @@ def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confirm=lam
     except ValidationError as e:
         return done("schema_error", f"ERROR: the answer of {name} has an unexpected format ({_errors(e)}). Its data "
                                     "cannot be used: tell the user the data are not available now.")
+    if name == "search_bulletins":     # code marks a result with an instruction for the model inside (step 3)
+        rec["injection"] = any(r.get("warning") for r in result.get("results", []))
     return done("ok", json.dumps(result, ensure_ascii=False, default=str))

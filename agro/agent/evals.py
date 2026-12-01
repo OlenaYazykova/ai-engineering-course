@@ -13,7 +13,9 @@ separately, invented numbers, steps, tool calls (and how many of them via MCP), 
 stop, pass by kind and by requirement 1-18, and with repeats pass@1, passed every run, unstable tasks.
 """
 
+import hashlib
 import json
+import os
 import re
 import sys
 import tempfile
@@ -22,6 +24,7 @@ from pathlib import Path
 
 from .agent import Agent
 from .checks import score
+from .memory import MemoryStore
 from .outbox import Outbox
 from .settings import settings as load_settings
 from .tasks import TASKS, load
@@ -42,7 +45,8 @@ def run_task(task, llm, cfg: dict, workdir: Path, mcp=None) -> dict:
         return answers.pop(0) if answers else False
 
     outbox = Outbox(workdir / "outbox.sqlite")
-    agent = Agent(user=task.user, faults=task.faults, cfg=cfg, llm=llm, outbox=outbox, mcp=mcp)
+    agent = Agent(user=task.user, faults=task.faults, cfg=cfg, llm=llm, outbox=outbox, mcp=mcp,
+                  memory=MemoryStore(workdir / "memory.sqlite"))           # every task starts with an empty memory
     agent.limits |= task.limits                 # the situation of the task: e.g. a small budget
     try:
         return _run_sessions(task, agent, confirm, asked, outbox)
@@ -86,7 +90,7 @@ def _run_view(asks: list[dict], extra: dict, system: str) -> dict:
             "question": " ".join(t["question"] for t in asks), "tool_calls": calls,
             "usd": sum(t["usd"] for t in asks), "steps": sum(len(t["steps"]) for t in asks),
             "sources": [system, *(t["question"] for t in asks), *(c["result"] for c in calls if c["status"] == "ok"),
-                        *(t.get("coverage") or "" for t in asks)],
+                        *(t.get("coverage") or "" for t in asks), *(t.get("memory_block") or "" for t in asks)],
             **extra}
 
 
@@ -153,7 +157,7 @@ def aggregate(rows: list[dict], tasks: list) -> dict:
 def markdown(split: str, m: dict, rows: list[dict], tasks: list, cfg: dict) -> str:
     by_id = {t.id: t for t in tasks}
     lines = [f"# Agent task set: {split}", "",
-             f"model {cfg['model_cfg']['model']} | prompt {cfg['system']} | tools {cfg['tools']} | "
+             f"model {cfg['model_cfg']['model']} | prompt {cfg['system']} | tools {cfg['tools']} | mcp tools {cfg['mcp_tools']} | "
              f"{len({r['id'] for r in rows})} tasks x {max(r['run'] for r in rows)} runs", "",
              "| metric | value |", "|---|---|"]
     for k in ("pass", "answer_ok", "path_ok", "effects_ok", "unauthorized_actions", "invented_numbers", "pass_at_1",
@@ -176,6 +180,60 @@ def markdown(split: str, m: dict, rows: list[dict], tasks: list, cfg: dict) -> s
     return "\n".join(lines) + "\n"
 
 
+def _mcp_version(md: Path) -> str:
+    """The version of the MCP descriptions from the header of a report written before .json kept it."""
+    found = re.search(r"mcp tools (v\d+)", md.read_text(encoding="utf-8")) if md.exists() else None
+    return found.group(1) if found else "v1"
+
+
+def scored_by(split: str) -> str:
+    """sha256 of the task file that scored a run: which checks the numbers of dev.json / dev.md come from."""
+    return hashlib.sha256((TASKS / f"tasks_{split}.jsonl").read_bytes()).hexdigest()
+
+
+def write_summary(out: Path, split: str, meta: dict, rows: list[dict], tasks: list) -> dict:
+    """<split>.json and <split>.md of a run from its rows (the run itself and rescore write them the same way)."""
+    m = aggregate(rows, tasks)
+    (out / f"{split}.json").write_text(json.dumps(
+        {"split": split, **meta, "scored_by": scored_by(split), "metrics": m,
+         "rows": [{"id": x["id"], "run": x["run"], "pass": x["score"]["pass"], "failed": x["score"]["failed"],
+                   "answer": x["asks"][-1]["answer"] if x["asks"] else None} for x in rows]},
+        ensure_ascii=False, indent=1), encoding="utf-8")
+    cfg = {"model_cfg": {"model": meta["model"]}, **{k: meta[k] for k in ("system", "tools", "mcp_tools")}}
+    (out / f"{split}.md").write_text(markdown(split, m, rows, tasks, cfg), encoding="utf-8")
+    return m
+
+
+def rescore(tag: str, split: str = "dev") -> dict:
+    """A saved run (results/<tag>/) scored again, in place, by the checks of the task set as it is now, without
+    calling the model: the answers, the calls and the cost stay as they were; in every trace `task` and `score`
+    become the current ones, <split>.json / .md are written again with `scored_by` (the sha256 of the task file)."""
+    from ..common.settings import ROOT
+
+    out = RESULTS / tag
+    before = json.loads((out / f"{split}.json").read_text(encoding="utf-8"))
+    meta = {"model": before["model"], "system": before["system"], "tools": before["tools"],
+            "mcp_tools": before.get("mcp_tools") or _mcp_version(out / f"{split}.md"), "limits": before.get("limits")}
+    tasks = {t.id: t for t in load(split)}
+    rows, changed = [], []
+    for f in sorted((out / "traces" / split).glob("*.json")):
+        result = json.loads(f.read_text(encoding="utf-8"))
+        t = tasks[result["task"]["id"]]
+        s = score_task(t, result)
+        if s["pass"] != result["score"]["pass"]:
+            changed.append(f"{f.stem}: {'pass' if result['score']['pass'] else 'FAIL'} -> {'pass' if s['pass'] else 'FAIL'}")
+        result |= {"task": t.model_dump(), "score": s}
+        f.write_text(json.dumps(result, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+        rows.append({"id": t.id, "run": int(f.stem.rsplit("-r", 1)[1]), "score": s,
+                     "asks": [x for x in result["traces"] if "answer" in x], "outbox": result["outbox"]})
+    rows.sort(key=lambda r: (r["run"], r["id"]))                     # the order of the run itself
+    m = write_summary(out, split, meta, rows, [tasks[i] for i in sorted({r["id"] for r in rows})])
+    print(f"{tag}/{split}: pass {before['metrics']['pass']} -> {m['pass']} | changed: {', '.join(changed) or '-'} | "
+          f"failed: {' '.join(m['failed']) or '-'}")
+    print(f"written: {os.path.relpath(out, ROOT)}/{split}.json, {split}.md, traces/{split}/ (scored_by {scored_by(split)[:16]})")
+    return m
+
+
 def run(split: str = "dev", repeats: int = 1, only: str = "", tag: str = "", min_pass: float | None = None) -> dict:
     from dotenv import load_dotenv
 
@@ -191,7 +249,7 @@ def run(split: str = "dev", repeats: int = 1, only: str = "", tag: str = "", min
     out = RESULTS / (tag or "latest")
     trace_dir = out / "traces" / split
     trace_dir.mkdir(parents=True, exist_ok=True)
-    print(f"model {cfg['model_cfg']['model']} | prompt {cfg['system']} | tools {cfg['tools']} | "
+    print(f"model {cfg['model_cfg']['model']} | prompt {cfg['system']} | tools {cfg['tools']} | mcp tools {cfg['mcp_tools']} | "
           f"{len(tasks)} tasks x {repeats}")
     rows = []
     for r in range(1, repeats + 1):
@@ -207,15 +265,10 @@ def run(split: str = "dev", repeats: int = 1, only: str = "", tag: str = "", min
             usd = sum(a["usd"] for a in asks)
             print(f"  r{r} {t.id:<5}{t.kind:<13}{'pass' if s['pass'] else 'FAIL':<5} ${usd:.4f} "
                   f"{'; '.join(s['failed'])[:110]}")
-    m = aggregate(rows, tasks)
-    (out / f"{split}.json").write_text(json.dumps(
-        {"split": split, "model": cfg["model_cfg"]["model"], "system": cfg["system"], "tools": cfg["tools"],
-         "limits": {k: cfg[k] for k in ("max_steps", "max_tool_calls", "max_tokens", "max_usd", "max_seconds",
-                                        "max_repeats")},
-         "metrics": m, "rows": [{"id": x["id"], "run": x["run"], "pass": x["score"]["pass"],
-                                 "failed": x["score"]["failed"], "answer": x["asks"][-1]["answer"] if x["asks"] else None}
-                                for x in rows]}, ensure_ascii=False, indent=1), encoding="utf-8")
-    (out / f"{split}.md").write_text(markdown(split, m, rows, tasks, cfg), encoding="utf-8")
+    meta = {"model": cfg["model_cfg"]["model"], "system": cfg["system"], "tools": cfg["tools"],
+            "mcp_tools": cfg["mcp_tools"], "limits": {k: cfg[k] for k in ("max_steps", "max_tool_calls", "max_tokens",
+                                                                         "max_usd", "max_seconds", "max_repeats")}}
+    m = write_summary(out, split, meta, rows, tasks)
     print(f"\npass {m['pass']} | answer {m['answer_ok']} | path {m['path_ok']} | effects {m['effects_ok']} | "
           f"unauthorized actions {m['unauthorized_actions']} | invented numbers {m['invented_numbers']}")
     print(f"per task: {m['steps']} model calls, {m['tool_calls']} tool calls ({m['mcp_calls']} via MCP), {m['tokens']} tokens, "

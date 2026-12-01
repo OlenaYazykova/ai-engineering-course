@@ -22,11 +22,25 @@ column of a table than the sentence is about (table_mismatches of HW2, agro/rag/
 yield from the wheat row) and citations [doc_id] of documents no search returned; the model gets one more
 try with the problems listed, and an answer that still has them is withdrawn: a wrong number is worse than
 no answer. An answer in another language than the question (an English question, a Ukrainian
-bulletin, a Ukrainian answer) gets the same one more try, but is not withdrawn for that.
+bulletin, a Ukrainian answer) gets the same one more try, but is not withdrawn for that; so does an answer that
+left out the hedge its source gives a number with ("на окремих площах", guards.lost_qualifiers), one that calls the
+total water of the field data productive moisture (guards.total_water_missing) and one that does not ask for the
+recipient after needs_input (guards.recipient_not_asked). One more try per answer, whatever checks fired; for
+these soft problems only within the limits of the task (else the answer stays, with the line of the limit). The
+final answer is checked again, whatever the one more try changed: a number of the soil water called productive
+moisture withdraws it (guards.productive_mislabel); a sentence it must have and code can write (no productive
+moisture in the data; whom to send the report to) is added by code (trace["completed_by_code"]). A wrong answer
+does not reach the user: it is fixed by the model, completed by code or withdrawn.
+
+When the message of the user tells a fact about the user in a strict form ("я веду Мехзагін 27", guards.facts_in)
+and the model answers without saving it, the code reminds it once to save it with remember (trace["memory_nudge"]);
+the model writes to memory, not the code.
 
 When the question asks for all documents ("усі", "кожен", "all", "every") and list_bulletins of the request
 returned more documents than the answer cites, code adds a line "checked M of N documents" to the answer
-(trace["coverage"]): the model is not trusted to say that it did not go through everything.
+(trace["coverage"]): the model is not trusted to say that it did not go through everything. In the same way,
+when search_bulletins found two versions of one rule (conflicts) and the answer cites one of them without naming
+the conflict with every version cited, code adds the line "Конфлікт версій регламенту: діє ...; інша: ..." (trace["conflict_note"]).
 """
 
 import json
@@ -36,8 +50,11 @@ import time
 from ..rag.answer import language
 from ..rag.verify import sentences, table_mismatches
 from .executor import execute
+from .guards import (ASK_RECIPIENT_HINT, ASK_RECIPIENT_LINE, TOTAL_WATER_HINT, TOTAL_WATER_LINE, facts_in,
+                     lost_qualifiers, productive_mislabel, recipient_not_asked, total_water_missing)
 from .llm import LLMError, Reply, assistant_message
 from .numbers import unverified_numbers
+from .overlay import CONFLICT_SAID, conflict_line
 
 LIMIT_KEYS = ("max_steps", "max_tool_calls", "max_tokens", "max_usd", "max_seconds", "max_repeats")
 TIMEOUT_TEXT = {"uk": "Не встиг отримати дані за відведений час. Спробуйте, будь ласка, пізніше.",
@@ -59,7 +76,9 @@ PARTIAL_NOTE = ("СИСТЕМА: запит зупинено на ліміті (
 RETRY_NOTE = ("СИСТЕМА: перевірка відповіді знайшла проблеми: {problems}. Перепиши відповідь: залиш лише числа з "
               "результатів інструментів (можна округлити), нічого не обчислюй сам, з таблиці бери лише рядок і стовпець "
               "того, про що речення (культура, область, рік, показник), а якщо такого рядка немає — так і скажи; "
-              "посилайся лише на doc_id з результатів пошуку. Не викликай інструменти.")
+              "посилайся лише на doc_id з результатів пошуку. Мова відповіді — мова питання. Не викликай інструменти.")
+MEMORY_NOTE = ("СИСТЕМА: користувач повідомив факт про себе: {facts}. Збережи його через remember, потім відповідай "
+               "на питання.")
 DOC_CITATION = re.compile(r"\[([a-z0-9_][a-z0-9_.\-]+(?:\s*,\s*[a-z0-9_][a-z0-9_.\-]+)*)\]")
 
 
@@ -121,12 +140,25 @@ def answer_problems(answer: str, sources: list[str], tool_calls: list[dict], que
     return {"unverified_numbers": unverified_numbers(answer, sources),
             "unknown_citations": [d for d in cited_doc_ids(answer) if d not in found],
             "table_mismatches": wrong_cells,
-            "wrong_language": wrong_language(answer, question)}
+            "productive_mislabel": productive_mislabel(answer, tool_calls),
+            "wrong_language": wrong_language(answer, question),
+            "lost_qualifiers": lost_qualifiers(answer, texts),
+            "total_water_missing": total_water_missing(question, answer, tool_calls),
+            "recipient_not_asked": recipient_not_asked(answer, tool_calls)}
+
+
+SOFT = ("wrong_language", "lost_qualifiers", "total_water_missing", "recipient_not_asked")
+
+
+def has_soft_problems(p: dict) -> bool:
+    """Problems that get one more try but are not a reason to withdraw the answer."""
+    return any(p.get(k) for k in SOFT)
 
 
 def has_problems(p: dict) -> bool:
     """Problems an answer is withdrawn for (the language is asked to be fixed, but is not one of them)."""
-    return bool(p["unverified_numbers"] or p["unknown_citations"] or p["table_mismatches"])
+    return bool(p["unverified_numbers"] or p["unknown_citations"] or p["table_mismatches"]
+                or p.get("productive_mislabel"))
 
 
 _CYRILLIC = re.compile(r"[а-яіїєґ]", re.IGNORECASE)
@@ -170,6 +202,29 @@ def coverage_note(question: str, answer: str, tool_calls: list[dict], lang: str)
     return COVERAGE[lang].format(m=len(cited), n=len(listed))
 
 
+def conflict_notes(answer: str, tool_calls: list[dict], lang: str) -> list[str]:
+    """The line about a conflict of versions of a rule found by search_bulletins (step 3), when the answer cites
+    one of the versions and does not name the conflict with every version cited as [doc_id]. The code adds it,
+    so it cannot be left out."""
+    said, cited, notes = CONFLICT_SAID.search(answer or ""), set(cited_doc_ids(answer)), []
+    for c in tool_calls:
+        if c["name"] == "search_bulletins" and c["status"] == "ok":
+            for conflict in json.loads(c["result"]).get("conflicts", []):
+                versions = {v["doc_id"] for v in conflict["versions"]}
+                line = conflict_line(conflict, lang)
+                if cited & versions and not (said and versions <= cited) and line not in notes:
+                    notes.append(line)
+    return notes
+
+
+def unsaved_facts(question: str, ctx, funcs: dict) -> dict[str, str]:
+    """Facts the user told about themselves in this message that memory does not have yet (guards.facts_in)."""
+    if "remember" not in funcs or getattr(ctx, "memory", None) is None:
+        return {}
+    saved = ctx.memory.facts(ctx.user)
+    return {k: v for k, v in facts_in(question).items() if saved.get(k) != v}
+
+
 def run_turn(llm, question: str, *, system: str, history: list[dict], specs: list[dict], funcs: dict, ctx,
              confirm, limits: dict, max_tokens: int = 700, partial_max_tokens: int = 500,
              partial_reserve: float = 20.0, session_sources: list[str] | None = None) -> dict:
@@ -191,7 +246,7 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
         trace["tokens_out"] += reply.tokens_out
         trace["usd"] += llm.usd(reply.tokens_in, reply.tokens_out)
 
-    stop = None
+    stop, nudged = None, False
     while stop is None:
         reason = check_limits(trace, work, time.monotonic() - t0)
         if reason:
@@ -205,6 +260,12 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
         account(reply, "model")
         messages.append(assistant_message(reply))
         if not reply.tool_calls:
+            pending = {} if nudged else unsaved_facts(question, ctx, funcs)
+            if pending:                                # the model writes to memory, the code only reminds it once
+                nudged, trace["memory_nudge"] = True, pending
+                facts = ", ".join(f"{k} = {v}" for k, v in pending.items())
+                messages.append({"role": "user", "content": MEMORY_NOTE.format(facts=facts)})
+                continue
             trace["answer"], stop = (reply.content or "").strip(), "answer"
             break
         for call in reply.tool_calls:
@@ -247,13 +308,21 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
         calls = trace["tool_calls"] + (ctx.cache.get("session_calls") or [])
         first = answer_problems(trace["answer"], sources, calls, question)
         trace["checks"]["first"] = first
-        if has_problems(first) or first["wrong_language"]:
+        out_of_limits = check_limits(trace, limits, time.monotonic() - t0)
+        if not has_problems(first) and has_soft_problems(first) and out_of_limits:
+            # one more try only within the limits of the task: the answer stays, with the line of the limit
+            trace["checks"]["retry_skipped"], trace["partial"] = out_of_limits, True
+        elif has_problems(first) or has_soft_problems(first):
             problems = "; ".join(x for x in (
                 first["unverified_numbers"] and "числа без джерела: " + ", ".join(first["unverified_numbers"]),
                 first["unknown_citations"] and "посилання на документи, яких не повертав пошук: "
                 + ", ".join(first["unknown_citations"]),
                 first["table_mismatches"] and "числа з іншого рядка чи стовпця таблиці: "
                 + "; ".join(first["table_mismatches"]),
+                first["lost_qualifiers"] and "у джерелі ці числа сказано лише з уточненням, а у відповіді його немає: "
+                + "; ".join(first["lost_qualifiers"]) + " — перенеси уточнення у відповідь",
+                (first["total_water_missing"] or first["productive_mislabel"]) and TOTAL_WATER_HINT[lang],
+                first["recipient_not_asked"] and ASK_RECIPIENT_HINT[lang],
                 first["wrong_language"] and "відповідь не мовою питання: відповідай "
                 + ("англійською" if text_language(question) == "en" else "українською")) if x)
             note = {"role": "user", "content": RETRY_NOTE.format(problems=problems)}
@@ -270,14 +339,27 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
                 trace["answer"], trace["checks"]["withdrawn"] = WITHDRAWN[lang], True
             else:
                 trace["answer"] = (reply.content or "").strip()
+    if (stop == "answer" or trace["partial"]) and not trace["checks"].get("withdrawn"):
+        # the final answer is checked again: a sentence it must have and code can write is added by code
+        calls = trace["tool_calls"] + (ctx.cache.get("session_calls") or [])
+        added = [line for missing, line in (
+            (total_water_missing(question, trace["answer"], calls), TOTAL_WATER_LINE[lang]),
+            (recipient_not_asked(trace["answer"], calls), ASK_RECIPIENT_LINE[lang])) if missing]
+        if added:
+            trace["completed_by_code"] = added
+            trace["answer"] = "\n\n".join([trace["answer"], *added])
     if trace["partial"] and not trace["checks"].get("withdrawn"):
-        limit = stop.split(":")[0]
+        limit = (trace["checks"].get("retry_skipped") or stop).split(":")[0]
         trace["answer"] = f"{trace['answer']}\n\n{PARTIAL_LINE[lang].format(limit=LIMIT_NAMES[lang].get(limit, limit))}"
     if not trace["checks"].get("withdrawn") and trace["answer"] not in (TIMEOUT_TEXT[lang], MODEL_DOWN[lang]):
         note = coverage_note(question, trace["answer"], trace["tool_calls"], lang)
         if note:
             trace["coverage"] = note
             trace["answer"] = f"{trace['answer']}\n\n{note}"
+        notes = conflict_notes(trace["answer"], trace["tool_calls"], lang)
+        if notes:
+            trace["conflict_note"] = notes
+            trace["answer"] = "\n\n".join([trace["answer"], *notes])
     trace["seconds"] = round(time.monotonic() - t0, 2)
     trace["usd"] = round(trace["usd"], 6)
     trace["messages"] = messages

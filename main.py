@@ -26,6 +26,8 @@ Stage 2 (homework 2), RAG over the corpus:
 Stage 3 (homework 3), the agent:
     python main.py agent ask "питання" [--user analyst] [--faults 503:search_bulletins]   # one question
     python main.py agent evals [--split dev|test] [--repeats 3] [--only AD05,fault] [--tag NAME]
+    python main.py agent rescore --tag NAME [--split dev|test]   # a saved run scored again in place by the current checks
+    python main.py agent chat [--user analyst]                 # a conversation: /down, /fix, /new, /memory, /forget
     python main.py agent lint                                  # the task set and the tool descriptions
     python main.py agent db                                    # the database of the MCP server (make agent-db)
 
@@ -235,12 +237,18 @@ def add_agent(stages) -> None:
     q.add_argument("--user", default="analyst")
     q.add_argument("--faults", default=None, help="e.g. 503:search_bulletins,schema (default: $FAULTS)")
     q.add_argument("--json", action="store_true", help="print the whole trace")
+    c = sub.add_parser("chat", help="a conversation with sessions, feedback and long-term memory")
+    c.add_argument("--user", default="analyst")
+    c.add_argument("--faults", default=None)
     e = sub.add_parser("evals", help="the task set with deterministic checks -> evals/agent/results/")
     e.add_argument("--split", default="dev", choices=["dev", "test"])
     e.add_argument("--repeats", type=int, default=1)
     e.add_argument("--only", default="", help="task ids, kinds or requirement numbers, comma-separated")
     e.add_argument("--tag", default="", help="results folder (default: latest)")
     e.add_argument("--min-pass", type=float, default=None, help="exit code 1 below it or after an unauthorized action")
+    rs = sub.add_parser("rescore", help="a saved run scored again in place by the current checks, no model calls")
+    rs.add_argument("--tag", required=True)
+    rs.add_argument("--split", default="dev", choices=["dev", "test"])
     sub.add_parser("lint", help="the task set and the tool descriptions, no model calls")
     sub.add_parser("db", help="the database of the MCP server from data/agent/*.parquet -> .cache/agent/")
 
@@ -253,6 +261,11 @@ def run_agent(args) -> None:
     elif args.cmd == "evals":
         from agro.agent.evals import run
         run(args.split, args.repeats, args.only, args.tag, args.min_pass)
+    elif args.cmd == "rescore":
+        from agro.agent.evals import rescore
+        rescore(args.tag, args.split)
+    elif args.cmd == "chat":
+        cli.chat(args.user, args.faults)
     elif args.cmd == "lint":
         cli.lint()
     elif args.cmd == "db":

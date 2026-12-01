@@ -71,6 +71,19 @@ def test_tools_descriptions_schemas_and_annotations_come_from_the_server():
     assert metrics == (ROOT / "prompts" / "mcp" / "metrics-v1.md").read_text(encoding="utf-8")
 
 
+def test_the_host_chooses_the_version_of_the_descriptions():
+    """config.toml [agent] mcp_tools -> AGRO_MCP_TOOLS of the subprocess: the same tools, other descriptions."""
+    v2 = json.loads((ROOT / "prompts" / "mcp" / "tools-v2.json").read_text(encoding="utf-8"))
+    assert {n: set(d["params"]) for n, d in v2.items()} == {n: set(d["params"]) for n, d in DESCRIPTIONS.items()}
+    tools = MCPTools(user="analyst", version="v2")
+    try:
+        props = tools.tools["get_field_metric"].input_schema["properties"]
+        assert props["field_id"]["description"] == v2["get_field_metric"]["params"]["field_id"] \
+            != DESCRIPTIONS["get_field_metric"]["params"]["field_id"]
+    finally:
+        tools.close()
+
+
 # ---------------------------------------------------------------- numbers = the expected numbers of the tasks
 
 def test_field_metric_numbers_of_the_tasks():

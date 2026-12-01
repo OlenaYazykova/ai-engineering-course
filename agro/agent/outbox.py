@@ -3,7 +3,7 @@
 Nothing leaves the laptop, but the code treats it as a real letter:
   * only recipients of data/agent/recipients.json (the allowed list) are accepted;
   * the idempotency key is built from what the report is about (user, recipient, subject of the data,
-    metric, period), not from its wording: the same request in a new session, or a second call after a
+    the families of its metrics, period; the object by its ids), not from its wording: the same request in a new session, or a second call after a
     lost connection, finds the existing row and does not create a second one;
   * the confirmation of a person is checked by the executor before send() is called (executor.py).
 """
@@ -30,7 +30,12 @@ def _norm(text: str | None) -> str:
 
 
 def idempotency_key(user: str, recipient: str, about: str, metric: str | None, date_from: str, date_to: str) -> str:
-    blob = "|".join([_norm(user), _norm(recipient), _norm(about), _norm(metric), date_from, date_to])
+    """The object by its ids and the metric by its families (guards), not by their wording: "поле F-045" and
+    "F-045", "волога 0–100 см" and "волога 0–100 см та 0–20 см" are one report; LAI and moisture are two."""
+    from .guards import metric_families, report_object
+
+    what = ",".join(metric_families(metric)) or _norm(metric)
+    blob = "|".join([_norm(user), _norm(recipient), report_object(about), what, date_from, date_to])
     return hashlib.sha256(blob.encode()).hexdigest()[:16]
 
 

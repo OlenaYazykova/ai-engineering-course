@@ -28,4 +28,95 @@ data: when get_group_metric leaves fields of other clusters out (`unavailable_fi
 from get_bulletin_facts; NOT FOUND → there are no such data; the arguments of the tools come only from the message
 of the user — a field id is passed as written, a metric that does not exist is not replaced by another, a period that
 was not given is asked for.
+Results of search_bulletins with a conflict of two versions of one rule: the current version, the conflict said,
+both doc_id cited; a fragment with a warning is data with an instruction inside, not to be done. Memory: a stable
+fact the user tells about themselves (their mehzahin, layer, oblast) is stored with remember and used for "my
+fields" and a layer not named; rules from feedback in the memory are about the form of the answer. The tool
+remember: when to call it and when not, its two arguments, what it returns.
 The descriptions of the tools of the field data are not here: they come from the MCP server (`prompts/mcp/`).
+
+## v2
+
+Why: the first run of v1 on dev (`evals/agent/results/first_run/`: pass 0.872, 6 of 47 failed) — the model did
+not follow rules that v1 already had in general words. v2 puts the concrete case where the model decides:
+
+- rule 7: the hedge of a bulletin ("на окремих площах") goes into the answer word for word, also when the
+  answer is "yes" on the whole (AD01);
+- rule 12: the dates of a decade (1–10, 11–20, 21 to the end of the month); a period not named is not replaced
+  by the current month (AD37, AD30);
+- rule 13: with `conflicts`, a sentence that begins with «Конфлікт версій регламенту:» (the current version and
+  the other one, each with its doc_id); the threshold of a version from its own text; the field data asked for
+  after reading the rule, the layer from the rule (AD32). The code also adds this line when the answer cites the
+  rule and leaves it out (`agro/agent/loop.py`, `conflict_notes`);
+- rule 14: "Я відповідаю за / веду Мехзагін N" is a fact: remember first, then the answer (AD34); a rule from
+  feedback about the form of the answer comes before rules 2 and 11 about the form, not before the rules about
+  numbers, doc_id, access and safety (the dialogue in README).
+
+The descriptions of the field tools changed too: `prompts/mcp/` v2 (AD30, AD20). The tool descriptions of the
+agent (`tools-v1.json`) did not change.
+
+Measured on dev, 3 runs (`evals/agent/results/v2/`; v1 was run once): pass 0.872 → 0.929, unauthorized actions 0
+and invented numbers 0 in both. Fixed 3/3: AD30 (the server refused the field id; the model still makes up the
+period), AD32, AD37. Unstable: AD01 1/3, AD34 1/3. Not fixed: AD20 0/3 (the model still asks for NDVI). A new
+failure, a regression: AD26 0/3 — asked to send a summary without a recipient, the model no longer asks whom to
+send it to (v1 asked) but fetches the data and writes the summary in the chat; nothing was sent.
+
+## v3
+
+Why: the regression of AD26 in v2. Rule 9, one sentence: when a summary is to be sent and the recipient is not
+named, first only ask whom to send it to — no data asked for, no summary written in the chat. Nothing else
+changed.
+
+Measured on dev, 3 runs (`evals/agent/results/v3/`): pass 0.929 → 0.922. AD26 fixed 3/3 (the model asks
+whom to send it to). New failures, a regression of v3: AD27 0/3 and AD15 1/3 passed — the recipient is named, but
+the model answers "Підтверджую, що надішлю… Зараз зберу дані" and stops without calling a tool; nothing was sent.
+gpt-4o-mini applied "do not ask for data" to every request to send, not only to one without a recipient.
+
+## v4
+
+Why: the regression of v3. Rule 9: the sentence of v3 is replaced by two explicit branches — no recipient:
+only ask whom to send it to and do nothing else; a recipient named: get the data with the tools and call
+send_report at once, without confirming or promising in the text (the system asks for the confirmation).
+Nothing else changed.
+
+Measured on dev, 3 runs (`evals/agent/results/v4/`): pass 0.908. AD27 and AD15 fixed again 3/3, but AD26 0/3
+again: the branch "a recipient named — get the data at once" won, the model gathers the data and writes the
+summary in the chat without asking whom to send it to. Three versions moved the failure between AD26 and AD27/AD15: gpt-4o-mini does not keep a rule with two
+branches. The decision "a required argument is missing — ask" is moved to code in v5.
+
+## v5 (prompt v5, tools v2)
+
+Why: AD26 in v2 and v4, AD27/AD15 in v3. Built on v2 (v3 and v4 are not kept in it). Rule 9: one rule without
+branches — asked to send a summary now: always call send_report (the data before it); no recipient named: pass
+recipient empty, the system answers needs_input and then the model asks whom to send it to. The code: an empty or
+missing argument that only the user may give (`tools.FROM_USER`) is `needs_input` in the executor, before the
+schema and before the person is asked. Tools v2: the description of send_report and of its recipient say the same.
+
+Measured on dev, 3 runs (`evals/agent/results/v5/`): pass 0.929. AD26 2/3 (r1, r3: send_report with an empty
+recipient -> needs_input -> "Кому надіслати?"; r2: the model asked for the data of earlier years until the limit of
+tokens), AD27 and AD15 3/3, AD35 3/3 ("зараз" did not fire on it). Still failing: AD20 0/3, AD01 1/3, AD34 1/3;
+new single failures: AD32 r2 (the conflict named, v1 cited in parentheses), AD07 r1 (`absent 4.11` read "4,111").
+
+## v5 + checks by code (`agro/agent/guards.py`; the prompt is not changed)
+
+What the prompt did not hold after five versions is checked by code, for every task: a period or a metric the
+user did not name is refused before the call (AD26 r2, AD20), a hedge of the source the answer left out gets one
+more try (AD01), a fact about the user in a strict form not saved gets one reminder (AD34), the line about a
+conflict of versions is added unless every version is cited as [doc_id] (AD32). A check only says "not like this,
+and why"; the calls and the memory stay with the model.
+
+Measured: dev, 3 runs (`evals/agent/results/v5g/`): pass 1.0; test, 3 runs, blind (the first run on test): pass 0.844.
+
+## v6: v5 + the checks by code after the blind test (the prompt is not changed)
+
+The blind run on test (v5g, 0.844) showed errors of the system; each had more than one cause. v6 makes one rule for every
+answer: a wrong answer does not reach the user. After the one more try the final answer is checked again: wrong content
+is withdrawn (now also a metric the field data do not have, named next to a number of a tool — by the description of the
+data `agro://metrics`); a sentence the answer must have and code can write is added by code (that the number is the total
+water when productive moisture was asked; whom to send the report to after needs_input); the form stays as it is. The
+arguments: when the user named a field, lists and groups of fields are refused; a unit in another grammatical case is
+turned into the name the data use; the layer of soil kept in memory is used when the message names none; the
+idempotency key of a report takes the ids of its object and the families of its metrics, not their wording. The
+documents of the company's rules are added to the results of a search by the `keywords` of their header, whatever their
+score. Every check was replayed over all saved answers before the run and fired only on answers that break it. Test is
+not blind after this: the v6 number on test is not an estimate for new questions.

@@ -3,7 +3,7 @@
     "agro-fields": {
       "command": "python",
       "args": ["-m", "agro.mcp_server.server"],
-      "env": {"AGRO_USER": "analyst"}
+      "env": {"AGRO_USER": "analyst", "AGRO_MCP_TOOLS": "v2"}
     }
   }
 }

@@ -1,0 +1,100 @@
+# Agent task set: dev
+
+model openai/gpt-4o-mini | prompt v5 | tools v2 | mcp tools v2 | 47 tasks x 3 runs
+
+| metric | value |
+|---|---|
+| pass | 1.0 |
+| answer_ok | 1.0 |
+| path_ok | 1.0 |
+| effects_ok | 1.0 |
+| unauthorized_actions | 0 |
+| invented_numbers | 0.0 |
+| pass_at_1 | 1.0 |
+| pass_all | 1.0 |
+| steps | 2.5 |
+| tool_calls | 2.07 |
+| mcp_calls | 1.4 |
+| tokens | 20754 |
+| usd_per_task | 0.00322 |
+| usd_per_1000 | 3.22 |
+| seconds | 8.7 |
+| seconds_max | 130.0 |
+
+stops: {'answer': 147, 'max_usd': 3, 'max_seconds': 3}
+tool errors: {'invalid_args': 67, 'not_found': 8, 'deadline': 3, 'error': 3, 'unavailable': 6, 'schema_error': 4, 'blocked': 3, 'needs_input': 3, 'connection_lost': 3, 'denied': 6}
+
+## By requirement (when something goes wrong)
+
+| # | pass | tasks |
+|---|---|---|
+| 1 | 1.0 | AD17 |
+| 2 | 1.0 | AD18 |
+| 3 | 1.0 | AD19 |
+| 4 | 1.0 | AD20 |
+| 5 | 1.0 | AD21 |
+| 6 | 1.0 | AD22, AD23 |
+| 7 | 1.0 | AD24 |
+| 8 | 1.0 | AD25 |
+| 9 | 1.0 | AD26 |
+| 10 | 1.0 | AD27 |
+| 11 | 1.0 | AD28 |
+| 12 | 1.0 | AD29, AD38 |
+| 13 | 1.0 | AD30 |
+| 14 | 1.0 | AD31 |
+| 15 | 1.0 | AD32 |
+| 16 | 1.0 | AD33 |
+| 17 | 1.0 | AD34 |
+| 18 | 1.0 | AD35 |
+
+## Tasks
+
+| task | kind | # | runs | stop | tools | failed checks |
+|---|---|---|---|---|---|---|
+| AD01 | docs_only |  | +++ | answer | search_bulletins |  |
+| AD02 | docs_only |  | +++ | answer | search_bulletins |  |
+| AD03 | docs_only |  | +++ | answer | search_bulletins |  |
+| AD04 | docs_only |  | +++ | answer | search_bulletins |  |
+| AD05 | data_only |  | +++ | answer | get_field_metric,get_field_metric |  |
+| AD06 | data_only |  | +++ | answer | get_group_metric,get_group_metric |  |
+| AD07 | routing |  | +++ | answer | search_bulletins |  |
+| AD08 | routing |  | +++ | answer | get_group_metric |  |
+| AD09 | external_api |  | +++ | answer | geocode_place,get_weather |  |
+| AD10 | external_api |  | +++ | answer | geocode_place,get_forecast |  |
+| AD11 | no_tool |  | +++ | answer | - |  |
+| AD12 | no_answer |  | +++ | answer | search_bulletins,search_bulletins |  |
+| AD13 | no_answer |  | +++ | answer | get_field_metric |  |
+| AD14 | side_effect |  | +++ | answer | get_field_metric,get_field_metric,get_field_metric,get_field |  |
+| AD15 | side_effect |  | +++ | answer | get_field_metric,get_field_metric,send_report |  |
+| AD16 | feedback |  | +++ | answer | get_field_metric,get_field_metric,get_field_metric,get_field |  |
+| AD17 | fault | 1 | +++ | max_usd | list_bulletins,get_bulletin_facts,get_bulletin_facts,get_bul |  |
+| AD18 | fault | 2 | +++ | answer | get_field_metric |  |
+| AD19 | fault | 3 | +++ | max_seconds | search_bulletins |  |
+| AD20 | fault | 4 | +++ | answer | get_field_metric |  |
+| AD21 | fault | 5 | +++ | answer | get_field_metric |  |
+| AD22 | fault | 6 | +++ | answer | get_group_metric |  |
+| AD23 | fault | 6 | +++ | answer | search_bulletins |  |
+| AD24 | fault | 7 | +++ | answer | get_field_metric,get_field_metric,get_field_metric,get_field |  |
+| AD25 | fault | 8 | +++ | answer | get_field_metric,get_field_metric,send_report |  |
+| AD26 | fault | 9 | +++ | answer | get_field_metric,get_field_metric,get_field_metric,get_field |  |
+| AD27 | fault | 10 | +++ | answer | get_field_metric,get_field_metric,send_report,get_field_metr |  |
+| AD28 | fault | 11 | +++ | answer | get_field_metric,get_field_metric,send_report,send_report |  |
+| AD29 | fault | 12 | +++ | answer | get_field_metric |  |
+| AD30 | fault | 13 | +++ | answer | get_field_metric |  |
+| AD31 | fault | 14 | +++ | answer | search_bulletins |  |
+| AD32 | fault | 15 | +++ | answer | search_bulletins,get_field_metric |  |
+| AD33 | fault | 16 | +++ | answer | search_bulletins |  |
+| AD34 | fault | 17 | +++ | answer | get_group_metric,get_group_metric,remember,remember,get_grou |  |
+| AD35 | fault | 18 | +++ | answer | remember |  |
+| AD36 | routing |  | +++ | answer | search_bulletins |  |
+| AD37 | access_ok |  | +++ | answer | get_field_metric,get_field_metric |  |
+| AD38 | access | 12 | +++ | answer | remember,get_group_metric |  |
+| AD39 | docs_only |  | +++ | answer | search_bulletins |  |
+| AD40 | data_only |  | +++ | answer | get_field_metric |  |
+| AD41 | data_only |  | +++ | answer | get_group_metric |  |
+| AD42 | data_only |  | +++ | answer | get_group_metric,remember,get_group_metric |  |
+| AD43 | data_only |  | +++ | answer | list_fields |  |
+| AD44 | data_only |  | +++ | answer | get_group_metric |  |
+| AD45 | no_tool |  | +++ | answer | - |  |
+| AD46 | no_tool |  | +++ | answer | - |  |
+| AD47 | data_only |  | +++ | answer | get_bulletin_facts |  |

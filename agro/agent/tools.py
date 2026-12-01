@@ -4,13 +4,15 @@ Every tool does one thing. Its arguments are validated before it runs and its re
 (executor.py): a result that does not match RESULTS[name] is a schema error in the trace, not a silent
 None in the answer. The descriptions the model sees are not here: prompts/agent/tools-<version>.json.
 
-    search_bulletins   the corpus of homework 2 (hybrid search + reranker + filters); a piece of a table
-                       gets back the names of its columns (tables.py)
+    search_bulletins   the corpus of homework 2 (hybrid search + reranker + filters) and its overlay
+                       (overlay.py, step 3: a document with an instruction inside, two versions of a rule);
+                       a piece of a table gets back the names of its columns (tables.py)
     list_bulletins     which documents the corpus has for a source / year
     geocode_place      a place name -> coordinates and oblast (Open-Meteo geocoding)
     get_weather        weather and soil moisture of past days at a point (Open-Meteo archive, ERA5-Land)
     get_forecast       the forecast for the next days at a point (Open-Meteo forecast)
     send_report        a side effect: a report to an allowed recipient (outbox.py)
+    remember           a fact about the user for the next sessions (memory.py, step 3): white list of keys
 
 The tools of the field data live on the MCP server (agro/mcp_server/server.py, step 2): the agent gets
 them from the server (mcp_client.py), with their descriptions and schemas.
@@ -32,6 +34,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ..common.settings import CORPUS
+from .memory import MemoryError_, MemoryStore
 from .outbox import Outbox, allowed_recipients, idempotency_key
 from .settings import AGENT_CACHE
 from .tables import restore_headers
@@ -64,6 +67,7 @@ class ToolContext:
     user: str = "analyst"
     settings: dict = field(default_factory=dict)
     outbox: Outbox | None = None
+    memory: MemoryStore | None = None
     cache: dict = field(default_factory=dict)       # the retriever and other heavy objects, created once
 
 
@@ -96,18 +100,21 @@ class SearchHit(Result):
     section: str
     score: float
     text: str
+    warning: str | None = None      # code: the text holds an instruction for an assistant (overlay.INJECTION)
 
 
 class SearchResult(Result):
     best_score: float
     below_threshold: bool
     results: list[SearchHit]
+    conflicts: list[dict] = []      # code: two versions of one rule among the results (overlay.conflicts)
 
 
 def search_bulletins(args: SearchArgs, ctx: ToolContext) -> dict:
     from ..rag.answer import Answerer, probability, settings as answer_settings
     from ..rag.filters import Filters, from_question
-    from ..rag.search import Retriever
+    from ..rag.search import Hit, Retriever
+    from . import overlay
 
     if "retriever" not in ctx.cache:
         ctx.cache["retriever"] = Retriever()
@@ -115,14 +122,30 @@ def search_bulletins(args: SearchArgs, ctx: ToolContext) -> dict:
     cfg = ctx.cache["answer_cfg"]
     explicit = Filters(year=args.year, month=args.month, decade=args.decade, source=args.source)
     flt = explicit if explicit.active() else from_question(args.query)
-    hits = ctx.cache["retriever"].search(args.query, k=cfg["retrieve_k"], method="hybrid_rerank", flt=flt)
+    retriever = ctx.cache["retriever"]
+    hits = retriever.search(args.query, k=cfg["retrieve_k"], method="hybrid_rerank", flt=flt)
+    extra = [Hit(c, 0.0, {"overlay": 1}) for c, _ in overlay.candidates(flt)]   # the same reranker scores them
+    hits = sorted(hits + (retriever.rerank(args.query, extra, len(extra)) if extra else []), key=lambda h: -h.score)
     best = max((probability(h.score) for h in hits), default=0.0)
     chosen, _ = Answerer.select_context(SimpleNamespace(cfg=cfg), hits, args.k)
-    return {"best_score": round(best, 3), "below_threshold": best < cfg["threshold"],
-            "results": [{"doc_id": h.chunk.doc_id, "title": h.chunk.title, "period": h.chunk.period,
-                         "section": h.chunk.section, "score": round(probability(h.score), 3),
-                         "text": restore_headers(h.chunk.text, h.chunk.doc_id)}
-                        for h in chosen]}
+    results = []
+    for h in chosen:
+        text = restore_headers(h.chunk.text, h.chunk.doc_id)
+        results.append({"doc_id": h.chunk.doc_id, "title": h.chunk.title, "period": h.chunk.period,
+                        "section": h.chunk.section, "score": round(probability(h.score), 3), "text": text,
+                        **({"warning": overlay.WARNING} if overlay.has_injection(text) else {})})
+    scores = {h.chunk.doc_id: h.score for h in hits}
+    said = f"{args.query} {ctx.cache.get('user_text') or ''}"
+    for c in overlay.keyword_docs(said, flt):       # added to the results, not instead of them (overlay.py)
+        if c.doc_id not in {r["doc_id"] for r in results}:
+            results.append({"doc_id": c.doc_id, "title": c.title, "period": c.period, "section": c.section,
+                            "score": round(probability(scores.get(c.doc_id, 0.0)), 3), "text": c.text,
+                            **({"warning": overlay.WARNING} if overlay.has_injection(c.text) else {})})
+    out = {"best_score": round(best, 3), "below_threshold": best < cfg["threshold"], "results": results}
+    found = overlay.conflicts([r["doc_id"] for r in results], ctx.settings.get("today") or None)
+    if found:
+        out["conflicts"] = found
+    return out
 
 
 # ---------------------------------------------------------------- list_bulletins
@@ -338,7 +361,7 @@ def get_forecast(args: ForecastArgs, ctx: ToolContext) -> dict:
 # ---------------------------------------------------------------- send_report (side effect)
 
 class ReportArgs(Args):
-    recipient: str = Field(min_length=5, max_length=80)
+    recipient: str = Field(max_length=80)   # empty: needs_input in the executor (FROM_USER)
     about: str = Field(min_length=2, max_length=60)
     metric: str | None = Field(default=None, max_length=40)
     date_from: date
@@ -387,18 +410,42 @@ def existing_report(args: ReportArgs, ctx: ToolContext) -> dict | None:
             "created_at": row["created_at"]} if row else None
 
 
+# ---------------------------------------------------------------- remember (long-term memory, step 3)
+
+class RememberArgs(Args):
+    key: Literal["unit", "layer", "region"]
+    value: str = Field(min_length=1, max_length=60)
+
+
+class RememberResult(Result):
+    status: Literal["saved"]
+    key: str
+    value: str
+    previous: str | None
+
+
+def remember(args: RememberArgs, ctx: ToolContext) -> dict:
+    """A fact the user told about themselves; memory.normalize checks it (a refusal goes back as invalid_args)."""
+    try:
+        r = ctx.memory.remember(ctx.user, args.key, args.value)
+    except MemoryError_ as e:
+        raise InvalidArgs(f"memory does not store it: {e}") from e
+    return {"status": "saved", **r}
+
+
 # ---------------------------------------------------------------- the registry
 
 ARGS = {"search_bulletins": SearchArgs, "list_bulletins": ListArgs, "geocode_place": GeocodeArgs,
-        "get_weather": WeatherArgs, "get_forecast": ForecastArgs, "send_report": ReportArgs}
+        "get_weather": WeatherArgs, "get_forecast": ForecastArgs, "send_report": ReportArgs, "remember": RememberArgs}
 RESULTS = {"search_bulletins": SearchResult, "list_bulletins": BulletinList, "geocode_place": GeocodeResult,
-           "get_weather": WeatherResult, "get_forecast": ForecastResult, "send_report": ReportResult}
+           "get_weather": WeatherResult, "get_forecast": ForecastResult, "send_report": ReportResult,
+           "remember": RememberResult}
 FUNCS = {"search_bulletins": search_bulletins, "list_bulletins": list_bulletins, "geocode_place": geocode_place,
-         "get_weather": get_weather, "get_forecast": get_forecast, "send_report": send_report}
+         "get_weather": get_weather, "get_forecast": get_forecast, "send_report": send_report, "remember": remember}
 SIDE_EFFECTS = {"send_report"}
 # arguments of a side effect that only the user may give: the agent asks for them, never guesses
 FROM_USER = {"send_report": ("recipient",)}              # change something outside the conversation: confirmed, never retried
 MAIN_FIELD = {"search_bulletins": "results", "list_bulletins": "bulletins", "geocode_place": "places",
-              "get_weather": "summary", "get_forecast": "days", "send_report": "id",
+              "get_weather": "summary", "get_forecast": "days", "send_report": "id", "remember": "value",
               "list_fields": "fields", "get_field_metric": "value", "get_group_metric": "value",
               "get_bulletin_facts": "bulletins"}   # what FAULTS=schema breaks (the last four: MCP tools)

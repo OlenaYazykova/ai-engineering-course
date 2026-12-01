@@ -1,4 +1,4 @@
-"""Stage 2: the charts of REPORT.md are drawn from result files (synthetic ones here)."""
+"""Stage 2: the charts of reports/hw2.md are drawn from result files (synthetic ones here)."""
 
 import json
 import sys

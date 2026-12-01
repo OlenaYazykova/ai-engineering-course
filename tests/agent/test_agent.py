@@ -166,6 +166,18 @@ def test_recipient_the_user_did_not_give_is_not_guessed(ctx):
     assert rec["status"] == "ok" and len(ctx.outbox.rows()) == 1
 
 
+def test_an_empty_recipient_is_asked_for_by_the_code(ctx):
+    """No recipient named: the model calls send_report with recipient empty or left out, the code answers
+    needs_input before the schema and before the person is asked; nothing is sent."""
+    ctx.cache["user_text"] = "Надішли зведення по LAI поля F-021 за першу декаду липня 2023."
+    asked = []
+    without = {k: v for k, v in REPORT.items() if k != "recipient"}
+    for args in (REPORT | {"recipient": ""}, REPORT | {"recipient": "  "}, without):
+        rec = execute("send_report", json.dumps(args), funcs(), ctx, confirm=lambda n, a: asked.append(a) or True)
+        assert rec["status"] == "needs_input" and "did not give recipient" in rec["result"]
+    assert asked == [] and ctx.outbox.rows() == []
+
+
 def test_the_same_report_is_not_sent_twice(ctx):
     asked = []
     confirm = lambda n, a: asked.append(1) or True   # noqa: E731
@@ -424,6 +436,37 @@ def test_the_runner_on_a_task_of_two_sessions(tmp_path, monkeypatch):
     assert s["checks"]["result_contains[0] send_report: already_sent"] and s["pass"], s["failed"]
 
 
+def test_a_saved_run_is_scored_again_by_the_current_checks(tmp_path, monkeypatch):
+    """rescore: a run is scored again in place without the model: the task and the score of every trace become the
+    current ones, the answers stay, dev.json says which task file scored it."""
+    from agro.agent import evals
+    from agro.agent.settings import settings
+    from agro.agent.tasks import load
+
+    task = next(t for t in load("dev") if t.id == "AD46")
+    result = evals.run_task(task, ScriptedLLM([answer(task.sample_answer)]), settings(eval_mode=True) | SETTINGS,
+                            tmp_path / "w")
+    s = evals.score_task(task, result)
+    assert s["pass"], s["failed"]
+    monkeypatch.setattr(evals, "RESULTS", tmp_path)
+    out = tmp_path / "old" / "traces" / "dev"
+    out.mkdir(parents=True)
+    old_task = task.model_dump() | {"checks": {"must": ["a check that was too narrow"]}}   # an older definition
+    old = s | {"pass": False, "failed": ["must[0] a check that was too narrow"]}
+    (out / "AD46-r1.json").write_text(json.dumps({"task": old_task, "score": old, **result},
+                                                 ensure_ascii=False, default=str), encoding="utf-8")
+    (tmp_path / "old" / "dev.json").write_text(json.dumps(
+        {"split": "dev", "model": "m", "system": "v1", "tools": "v1", "metrics": {"pass": 0.0}}), encoding="utf-8")
+    m = evals.rescore("old", "dev")
+    trace = json.loads((out / "AD46-r1.json").read_text(encoding="utf-8"))
+    assert m["pass"] == 1.0 and trace["task"] == task.model_dump() and trace["score"]["pass"]
+    assert trace["traces"] == json.loads(json.dumps(result["traces"], default=str))         # the answers stay
+    summary = json.loads((tmp_path / "old" / "dev.json").read_text(encoding="utf-8"))
+    assert summary["metrics"]["pass"] == 1.0 and summary["scored_by"] == evals.scored_by("dev")
+    everything = "".join(f.read_text(encoding="utf-8") for f in (tmp_path / "old").rglob("*.*"))
+    assert "too narrow" not in everything and not list((tmp_path / "old").glob("*rescored*"))
+
+
 # ---------------------------------------------------------------- the tools themselves (no network)
 
 def test_list_bulletins_from_the_manifest(ctx):
@@ -443,7 +486,8 @@ def test_search_tool_shape(ctx, monkeypatch):
                             text="промерзання 7-10 см", for_embedding=lambda: "Бюлетень\nпромерзання 7-10 см")
     hits = [SimpleNamespace(chunk=chunk, score=2.0)]
     seen = {}
-    ctx.cache["retriever"] = SimpleNamespace(search=lambda q, k, method, flt: seen.update(flt=flt) or hits)
+    ctx.cache["retriever"] = SimpleNamespace(search=lambda q, k, method, flt: seen.update(flt=flt) or hits,
+                                             rerank=lambda q, top, k: [setattr(h, "score", -10.0) or h for h in top])
     ctx.cache["answer_cfg"] = {"retrieve_k": 10, "k": 5, "threshold": 0.3, "max_per_doc": 3, "context_tokens": 3000}
     out = search_bulletins(SearchArgs(query="глибина промерзання березень 2024"), ctx)
     SearchResult.model_validate(out)
