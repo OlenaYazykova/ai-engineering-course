@@ -27,6 +27,7 @@ Stage 3 (homework 3), the agent:
     python main.py agent ask "питання" [--user analyst] [--faults 503:search_bulletins]   # one question
     python main.py agent evals [--split dev|test] [--repeats 3] [--only AD05,fault] [--tag NAME]
     python main.py agent rescore --tag NAME [--split dev|test]   # a saved run scored again in place by the current checks
+    python main.py agent langfuse --tag NAME [--split dev|test]  # a saved run -> Langfuse (keys in .env), no model calls
     python main.py agent chat [--user analyst]                 # a conversation: /down, /fix, /new, /memory, /forget
     python main.py agent lint                                  # the task set and the tool descriptions
     python main.py agent db                                    # the database of the MCP server (make agent-db)
@@ -249,6 +250,9 @@ def add_agent(stages) -> None:
     rs = sub.add_parser("rescore", help="a saved run scored again in place by the current checks, no model calls")
     rs.add_argument("--tag", required=True)
     rs.add_argument("--split", default="dev", choices=["dev", "test"])
+    lf = sub.add_parser("langfuse", help="a saved run -> Langfuse traces and scores (keys in .env), no model calls")
+    lf.add_argument("--tag", required=True)
+    lf.add_argument("--split", default="", choices=["", "dev", "test"], help="default: every split of the run")
     sub.add_parser("lint", help="the task set and the tool descriptions, no model calls")
     sub.add_parser("db", help="the database of the MCP server from data/agent/*.parquet -> .cache/agent/")
 
@@ -264,6 +268,9 @@ def run_agent(args) -> None:
     elif args.cmd == "rescore":
         from agro.agent.evals import rescore
         rescore(args.tag, args.split)
+    elif args.cmd == "langfuse":
+        from agro.agent.langfuse_export import export
+        export(args.tag, args.split)
     elif args.cmd == "chat":
         cli.chat(args.user, args.faults)
     elif args.cmd == "lint":

@@ -26,6 +26,12 @@ invented number on any run. How the work with the coding agent went: [REFLECTION
 **CI:** on every push the job `agent` of [.github/workflows/evals.yml](.github/workflows/evals.yml) runs the dev set
 of the agent once with a gate: below 0.85 of the tasks passed, or after one action without permission, the run fails.
 
+**Langfuse:** `make agent-langfuse TAG=v6` sends a saved run to Langfuse without calling the model: every task run is a
+trace (session `<run>/<split>`), the steps of the model are generations with tokens and cost, the tool calls are tool
+observations with arguments, result, status and time, the checks of the task are scores (`pass`, `answer`, `path`,
+`effects`, `invented_numbers`). Runs can be filtered by failed checks and compared side by side in the Langfuse UI.
+Optional: the keys go to `.env` (see `.env.example`); without them nothing is sent, and the agent does not depend on it.
+
 **Model and cost:** `openai/gpt-4o-mini` over OpenRouter ($0.15 / 1M input, $0.60 / 1M output tokens):
 **$3.17–3.22 per 1000 requests** (2.5 model calls, 2 tool calls, ~20 000 tokens per request on the task set).
 The key is only in `.env` (`OPENROUTER_API_KEY`, copy `.env.example`).
@@ -42,6 +48,7 @@ make agent-lint                                   # the task set and every tool 
 make agent-evals SPLIT=dev                        # the task set with deterministic checks
 make agent-rescore TAG=v2                         # a saved run scored again in place by the current checks (no model calls)
 make agent-ci                                     # what CI runs: the dev set once with the gate (≥ 0.85, no action without permission)
+make agent-langfuse TAG=v6                        # a saved run -> Langfuse traces and scores (keys in .env, no model calls)
 ```
 
 ### Agentic RAG over a corpus with problems (step 3)

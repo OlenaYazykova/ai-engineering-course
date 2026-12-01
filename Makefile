@@ -3,7 +3,7 @@ PY ?= python
 # Every stage of the course project has its own prefix: extract- (homework 1), rag- (homework 2), ...
 # `make run` runs the pipeline of the current stage (homework 3); `make rag-run` the one of homework 2.
 
-.PHONY: install test fetch run rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals agent-rescore agent-ci rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
+.PHONY: install test fetch run rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals agent-rescore agent-ci agent-langfuse rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
         rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-run evals-baseline evals-gate evals report-charts \
         extract-run extract-run-all extract-metrics extract-smoke extract-regress extract-revalidate \
         extract-before-checks extract-check-golden extract-texts
@@ -54,6 +54,9 @@ agent-ci: agent-db        ## what CI runs for the agent: the index (e5) from the
 
 agent-rescore:             ## a saved run scored again in place by the current checks, no model calls: make agent-rescore TAG=v2 [SPLIT=dev]
 	$(PY) main.py agent rescore --tag $(TAG) --split $(or $(SPLIT),dev)
+
+agent-langfuse:            ## a saved run -> Langfuse (keys in .env), no model calls: make agent-langfuse TAG=v6 [SPLIT=dev]
+	$(PY) main.py agent langfuse --tag $(TAG) $(if $(SPLIT),--split $(SPLIT))
 
 # ---------- stage 2: RAG + evals (homework 2) ----------
 
