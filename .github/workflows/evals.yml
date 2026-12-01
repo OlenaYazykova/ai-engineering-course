@@ -14,7 +14,8 @@
 name: evals
 
 on:
-  push:              # every push, to any branch
+  push:
+    branches: ["**"]   # every push to a branch; a tag does not start a run (its commit was checked on the branch)
   pull_request:      # every pull request
   workflow_dispatch:
     inputs:

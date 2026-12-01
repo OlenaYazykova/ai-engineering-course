@@ -120,3 +120,44 @@ idempotency key of a report takes the ids of its object and the families of its 
 documents of the company's rules are added to the results of a search by the `keywords` of their header, whatever their
 score. Every check was replayed over all saved answers before the run and fired only on answers that break it. Test is
 not blind after this: the v6 number on test is not an estimate for new questions.
+
+## Several agents with roles: orchestrator-v1, docs-agent-v1, data-agent-v1 (stretch; the main agent is not changed)
+
+`agro/agent/multi.py`. The orchestrator (`orchestrator-v1.txt`) only decides who answers: the agent of the documents,
+the agent of the field data, both (each gets its part) or nobody; it has no tools and writes no facts. The two agents
+are the loop of the main agent with a part of its tools (`search_bulletins`, `list_bulletins` / the tools of the MCP
+server) and the prompt v5 with a role (`docs-agent-v1.txt`, `data-agent-v1.txt`), so every check of the main agent
+applies to them unchanged. No send_report and no long-term memory in this mode; one budget per question.
+
+Measured, v1 on dev, the 16 tasks of the kinds docs_only, data_only, routing x3 (`evals/agent/results/multi_v1/`):
+pass 0.812 (39 of 48); three tasks failed in every run. AD01 and AD47: the content of the bulletins was split between
+the two agents (the texts with the agent of the documents, the facts extracted from them with the agent of the field
+data), so the orchestrator sent a question about a bulletin to the agent of the field data (AD01) and a question
+about the extracted facts to the agent of the documents (AD47). AD40: the route was right; the answer rounded the
+values to integers and turned a deviation of -5.5 % into "more".
+
+## orchestrator-v2, docs-agent-v2, data-agent-v2: the roles by the source (found on dev)
+
+Everything of the bulletins is with the agent of the documents, also the extracted facts (get_bulletin_facts); it
+answers from the text of a bulletin and calls get_bulletin_facts only when structured or extracted data are asked
+for, as the main agent does by the prompt v5. The agent of the field data has only the fields of the company
+(list_fields, get_field_metric, get_group_metric); it writes the values as the tool gives them (not rounded to
+integers) and the direction of a deviation by the sign of deviation_pct. The orchestrator describes the roles by
+the source. v1 stays as it was (`--version v1`).
+
+Measured, v2 on dev x3 (`evals/agent/results/multi_v2/`): pass 0.958 (46 of 48); AD47 and AD40 3/3. AD01 1/3: when
+it reached the agent of the documents it passed, but in two runs of three the orchestrator again sent the question
+(the moisture under maize in a region, no word of the company) to the agent of the field data.
+
+## v3: v2 and the route checked by code (the prompts are not changed)
+
+The model decides the route, code checks what the prompt does not hold: the agent of the field data answers only
+about the data of the company, so a question sent to it that names nothing of the company (our / my in every form, a
+field F-…, a mechanised unit, a cluster: `multi.COMPANY`) goes to the agent of the documents, and the trace says
+`route_fixed_by_code: data → docs`. The words were checked on the questions of dev only: every task of dev answered
+from the field data names the company, no task answered from the bulletins does (a test).
+
+Measured, v3 (`evals/agent/results/multi_v3/`): dev x3 pass 0.979 (AD01 3/3, the code turned the route back in 2
+runs; AD03 one run without any [doc_id]). Then once on test, which the orchestrator had never seen, x3: pass 0.875
+(the main agent on the same 16 tasks: 0.917 blind, v5g); all 48 routes right, none changed by code; failed AT03 0/3,
+AT40 1/3, AT41 2/3 (the answers of the agents, see README). v3 is not changed after test.

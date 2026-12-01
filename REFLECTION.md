@@ -6,7 +6,7 @@ went in. Commits: step 1 `2b6c749`, step 2 `3f8da67` (tag `hw3-v1`), step 3 `f88
 
 ## How the generated code was checked
 
-- **Tests:** 205 unit tests without model calls (`make test`), on every limit, fault, side effect, the rights of the MCP
+- **Tests:** 222 unit tests without model calls (`make test`), on every limit, fault, side effect, the rights of the MCP
   server, memory, feedback and every check of the answer.
 - **Review of diffs:** every change came as a patch, tested by the agent on a copy of the repository and read by me
   before it was applied.

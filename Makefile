@@ -3,8 +3,8 @@ PY ?= python
 # Every stage of the course project has its own prefix: extract- (homework 1), rag- (homework 2), ...
 # `make run` runs the pipeline of the current stage (homework 3); `make rag-run` the one of homework 2.
 
-.PHONY: install test fetch run rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals agent-rescore agent-ci agent-langfuse rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
-        rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-run evals-baseline evals-gate evals report-charts \
+.PHONY: install test fetch run rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals agent-rescore agent-ci agent-langfuse agent-multi agent-multi-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
+        rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-run evals-baseline evals-gate evals report-charts report-charts-hw3 \
         extract-run extract-run-all extract-metrics extract-smoke extract-regress extract-revalidate \
         extract-before-checks extract-check-golden extract-texts
 
@@ -19,7 +19,8 @@ test: agent-db          ## unit tests of every stage, no network
 fetch:                  ## download the source documents (PDF / HTML) into data/raw/
 	$(PY) -m agro.corpus.fetch
 
-run: agent-db agent-lint  ## the current stage (homework 3, the agent) in one command: database, lint, the dev set once (~7 min, ~$0.15)
+run: agent-db agent-lint  ## the current stage (homework 3, the agent) in one command: database, lint, search index, the dev set once (~7 min, ~$0.15; a fresh clone: longer, models + index)
+	$(PY) main.py rag index --models e5
 	$(PY) main.py agent evals --split dev
 
 rag-run: rag-ingest rag-chunk rag-lint-testset rag-index rag-retrieval-eval rag-threshold rag-answer-eval evals  ## homework 2: RAG + evals
@@ -57,6 +58,12 @@ agent-rescore:             ## a saved run scored again in place by the current c
 
 agent-langfuse:            ## a saved run -> Langfuse (keys in .env), no model calls: make agent-langfuse TAG=v6 [SPLIT=dev]
 	$(PY) main.py agent langfuse --tag $(TAG) $(if $(SPLIT),--split $(SPLIT))
+
+agent-multi: agent-db      ## one question through the orchestrator and the agents of documents and field data: make agent-multi Q="..." [VERSION=v1|v2]
+	$(PY) -m agro.agent.multi ask "$(Q)" --version $(or $(VERSION),v3) $(if $(AGENT_USER),--user $(AGENT_USER))
+
+agent-multi-evals: agent-db   ## tasks docs_only, data_only, routing x3 through the orchestrator, the same checks (~$0.1): [VERSION=v1|v2] [SPLIT=test COMPARE=v5g,v6]
+	$(PY) -m agro.agent.multi evals --version $(or $(VERSION),v3) --split $(or $(SPLIT),dev) --compare $(or $(COMPARE),v6)
 
 # ---------- stage 2: RAG + evals (homework 2) ----------
 
@@ -107,6 +114,9 @@ evals-gate:             ## evals/results/{dev,test}.json against evals/baseline.
 
 report-charts:          ## the charts of reports/hw2.md from the result files in git -> reports/hw2/*.png
 	$(PY) reports/charts_hw2.py
+
+report-charts-hw3:      ## the charts of REPORT.md and README.md (homework 3) from the result files in git -> reports/hw3/*.png
+	$(PY) reports/charts_hw3.py
 
 evals:                  ## what CI runs, from the chunks in git: index (e5) + every question of dev and test + gate
 	$(PY) main.py rag index --models e5

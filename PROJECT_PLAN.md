@@ -15,6 +15,11 @@ An agronomist or analyst needs a quick answer to "what is happening with crops a
 | 3. Agents and MCP (HW3) | Tools / MCP, agent | Tools: NDVI/LAI by region and date, productive soil moisture from ERA5-Land, the table of extracted fields. The agent decides where to look for the answer and checks the texts against the data. |
 | 4. Production (HW4, Demo Day 10.12) | API, security, monitoring | FastAPI service, cache, rate limits, prompt injection protection, logs and request cost. |
 
+As built in homework 3 (the plan above is the starting one): see [REPORT.md](REPORT.md) and the README. The field data
+are the company's fields behind a read-only MCP server with rights per user: soil moisture is the total water of
+ERA5-Land (productive moisture is only in the bulletins), NDVI is from Sentinel-3, LAI / FPAR from MODIS; query 10
+below is now answered through the MCP server, within the rights of the user.
+
 **Data.**
 
 | Source | Language | Contents |

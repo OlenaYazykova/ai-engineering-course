@@ -26,7 +26,9 @@ invented number on any run. How the work with the coding agent went: [REFLECTION
 **CI:** on every push the job `agent` of [.github/workflows/evals.yml](.github/workflows/evals.yml) runs the dev set
 of the agent once with a gate: below 0.85 of the tasks passed, or after one action without permission, the run fails.
 The first run: pass 0.957 (45 of 47 tasks), no action without permission, no invented number, $3.17 per 1000 requests
-([Actions](https://github.com/OlenaYazykova/ai-engineering-course/actions/runs/46616490527)).
+([Actions](https://github.com/OlenaYazykova/ai-engineering-course/actions/runs/46616490527)); the run of the next push: 0.979 (46 of 47).
+CI makes one run; dev 1.000 in REPORT is the mean of the 3 runs of the final version. The difference of 1–2 tasks is the
+spread of the model between runs, and it is why the gate is 0.85.
 
 ![The job agent in CI](reports/hw3/ci_agent.png)
 
@@ -46,7 +48,8 @@ The key is only in `.env` (`OPENROUTER_API_KEY`, copy `.env.example`).
 
 ```bash
 pip install --no-cache-dir -r requirements.txt   # Python 3.10+ (mcp 2.x); in a venv on the data disk
-make run                                          # one command: database of the MCP server, lint, the dev set once (~7 min, ~$0.15)
+make run                                          # one command: database of the MCP server, lint, the search index (e5, from the chunks in git), the dev set once
+                                                  # ~7 min, ~$0.15; the first run on a fresh clone also downloads the models and builds the search index (longer)
 make agent-db                                     # the database of the MCP server (also done by make test / run)
 make agent-ask Q="Яким був LAI на полі F-021 у першій декаді липня 2023?"   # the agent starts the MCP server itself
 make agent-ask Q="..." AGENT_USER=agronomist_k5   # the same agent for another user: other rights on the server
@@ -57,6 +60,101 @@ make agent-evals SPLIT=dev                        # the task set with determinis
 make agent-rescore TAG=v2                         # a saved run scored again in place by the current checks (no model calls)
 make agent-ci                                     # what CI runs: the dev set once with the gate (≥ 0.85, no action without permission)
 make agent-langfuse TAG=v6                        # a saved run -> Langfuse traces and scores (keys in .env, no model calls)
+make agent-multi Q="..."                          # one question through the orchestrator and its two agents (v3)
+make agent-multi-evals                            # the orchestrator on the 16 tasks of dev x3 next to the main agent; SPLIT=test COMPARE=v5g,v6
+```
+
+### The tools of the agent
+
+Eleven narrow tools, each does one thing: seven of the agent itself (function calling) and four of its MCP server.
+Every description says when to call the tool, when not to, the format of the arguments and what it returns; the
+descriptions are kept apart from the code and versioned with changelogs
+([prompts/agent/tools-v2.json](prompts/agent/tools-v2.json), [prompts/mcp/tools-v2.json](prompts/mcp/tools-v2.json)),
+the arguments and the results are checked by Pydantic models and JSON Schema.
+
+| tool | what it does | where | side effect |
+|---|---|---|---|
+| `search_bulletins` | the search of homework 2 over the corpus: the bulletins of Ukrhydrometcenter and JRC MARS, the company's rules, news; returns chunks with `doc_id` to cite | the agent | no |
+| `list_bulletins` | the documents of the corpus by source and year: `doc_id`, title, period, language, their count | the agent | no |
+| `geocode_place` | a place name → coordinates and oblast (Open-Meteo geocoding) | the agent, external API | no |
+| `get_weather` | past weather and soil moisture at a point (Open-Meteo archive, ERA5-Land) | the agent, external API | no |
+| `get_forecast` | the weather forecast for the next days at a point (Open-Meteo) | the agent, external API | no |
+| `send_report` | sends a summary to a recipient (a record in the outbox) | the agent | **yes**: only after the person confirms it (a check in code), the recipient is asked for when missing, an idempotency key against a duplicate |
+| `remember` | keeps a fact the user said about themselves (unit, layer of soil, oblast) for the next conversations | the agent | writes only the memory of this user |
+| `list_fields` | the fields of the company the user may see: id, cluster, unit, district, oblast, crop | MCP server | no (read-only) |
+| `get_field_metric` | a metric of one field for a period with its norm and deviation: soil moisture and temperature (ERA5-Land), LAI / FPAR (MODIS), NDVI (Sentinel-3) | MCP server | no (read-only) |
+| `get_group_metric` | the mean of a metric over a group of fields: a unit, district, oblast, crop or all | MCP server | no (read-only) |
+| `get_bulletin_facts` | the structured facts of one bulletin extracted in homework 1 | MCP server | no (read-only) |
+
+Why these four are behind MCP and what the server allows: [MCP server of the field data (step 2)](#mcp-server-of-the-field-data-step-2).
+
+### Several agents with roles: an orchestrator (stretch)
+
+[agro/agent/multi.py](agro/agent/multi.py). The orchestrator only decides who answers: the agent of the bulletins,
+the agent of the company's field data, both (each its part) or nobody; it has no tools and writes no facts. The two
+agents are the loop of the main agent with a part of its tools and the prompt v5 with a role, so every check by code
+of the main agent applies to them unchanged; when both answer, their answers are joined without rewriting. There is
+no send_report and no memory in this mode, and the question has one budget. The versions
+([prompts/agent/CHANGELOG.md](prompts/agent/CHANGELOG.md)):
+
+- **v1:** the agent of the documents has the search of the bulletins, the agent of the field data every tool of the MCP server;
+- **v2:** the roles by the source: everything of the bulletins, also the extracted facts (`get_bulletin_facts`), is with
+  one agent, the other has only the fields of the company; values as the tool gives them, the direction of a deviation
+  by the sign of `deviation_pct`;
+- **v3:** v2 and the route checked by code: a question that names nothing of the company (our / my, a field F-…, a
+  mechanised unit, a cluster) does not go to the agent of the field data; the trace says `route_fixed_by_code`.
+
+Measured with the same checks (`checks.py`) on the tasks of the kinds `docs_only`, `data_only`, `routing`: 16 in dev
+and 16 in test, 3 runs each. The other kinds are not for this mode by construction (no send_report, no memory; the
+faults are measured on the main agent); the metrics of the homework are those of the main agent. v1–v3 were improved
+on dev, then v3 was run once on test, which the orchestrator had never seen.
+
+| run | split | pass | tasks that failed (runs passed) | model calls per task | tool calls per task | $ per task |
+|---|---|---|---|---|---|---|
+| main agent v6 | dev | 1.000 | — | 2.06 | 1.06 | 0.00269 |
+| orchestrator v1 | dev | 0.812 | AD01 0/3, AD40 0/3, AD47 0/3 | 3.15 | 1.12 | 0.00190 |
+| orchestrator v2 | dev | 0.958 | AD01 1/3 | 3.06 | 1.04 | 0.00183 |
+| orchestrator v3 | dev | 0.979 | AD03 2/3 | 3.06 | 1.00 | 0.00182 |
+| main agent v5g, blind | test | 0.917 | see REPORT | 2.00 | 1.46 | 0.00267 |
+| main agent v6, not blind | test | 0.896 | see REPORT | 2.00 | 1.73 | 0.00269 |
+| **orchestrator v3, blind** | test | **0.875** | AT03 0/3, AT40 1/3, AT41 2/3 | 3.00 | 1.17 | 0.00180 |
+
+![The orchestrator and the main agent on the same 16 tasks: tasks passed and $ per task](reports/hw3/orchestrator.png)
+
+No action without permission and no invented number in any run. Files: `evals/agent/results/multi_v1/`, `multi_v2/`,
+`multi_v3/` (`dev.md`, `test.md`, `compare_<split>.md`, a trace of every task).
+
+What failed and what changed:
+
+- v1, AD01 and AD47: the content of the bulletins was split between the agents (the texts with one, the extracted
+  facts with the other), so a question about a bulletin went to the agent of the field data and a question about the
+  extracted facts to the agent of the documents → v2: the roles by the source;
+- v1, AD40: the values rounded to integers and a deviation of −5.5 % called "more" → v2: the rules of the values;
+- v2, AD01 2/3: a question about the moisture under maize in a region, with no word of the company, was still sent to
+  the agent of the field data → v3: the route checked by code; in v3 the code turned it back in 2 runs of 3;
+- v3, dev, AD03 1 run: an answer without any `[doc_id]`; the checks by code catch a `[doc_id]` not found by the search,
+  not its absence (the same for the main agent);
+- v3, test: all 48 routes were right, the code changed none. AT03: the number is right but written "27,863" (thousand
+  t), a form the check of the task does not take; AT40 one run: no layer was named, the agent gave five 20 cm layers
+  with their deviations and no norm; AT41 one run: the arable layer (0–20 cm) was asked, the agent took the metre layer
+  and called it arable; the check of the metric by code compares the family of the metric, not the layer named in the
+  message (the same for the main agent).
+
+The price of the routing: one more call of the model per question and one more place for an error; the split of the
+tools cuts the cost per task by a third (each agent sees only the descriptions of its tools). On the new questions of
+test the routing held (48 of 48); the failures are in the answers of the agents.
+
+A trace (`multi_v3/traces/dev/AD01-r1.json`, the route fixed by code):
+
+```
+Q: Яким був стан вологозапасів метрового шару ґрунту під кукурудзою наприкінці липня 2023 року в Одеській області?
+orchestrator (model):  data -> "стан вологозапасів метрового шару ґрунту під кукурудзою ... в Одеській області"
+route_fixed_by_code:   data → docs (the question names nothing of the company)
+[docs] search_bulletins ok {"query": "вологозапаси метровий шар кукурудза Одеська область", "year": 2023, "month": 7}
+answer: Станом на 31 липня 2023 року запаси продуктивної вологи у метровому шарі ґрунту під кукурудзою на окремих
+        площах Одеської області були недостатніми ..., становлячи менше 80 мм продуктивної вологи ...
+        [uk_hydromet_2023-07-d3].
+3 model calls, $0.0019, 9.2 s
 ```
 
 ### Agentic RAG over a corpus with problems (step 3)
@@ -163,7 +261,8 @@ the same executor as its own tools (timeouts, retries, `FAULTS`, the check of th
 Data: `data/agent/*.parquet` — 138 fields of the company with invented ids F-001 … F-138, invented clusters and
 mehzahins, real oblasts and districts, no coordinates; `make agent-db` turns them and
 `results/extract/gpt4o_mini__v2__t0.jsonl` (homework 1) into `.cache/agent/agro_data.sqlite`. The tool
-descriptions are a versioned file, like the prompts: `prompts/mcp/tools-v1.json`, `metrics-v1.md`, `CHANGELOG.md`.
+descriptions are a versioned file, like the prompts: `prompts/mcp/tools-v1.json` / `tools-v2.json`, `metrics-v1.md` /
+`metrics-v2.md` (v2 is current), `CHANGELOG.md`.
 
 Limits of the server, whatever the model sends:
 - **whose data**: the user is set by whoever starts the server (`AGRO_USER`), never by an argument; `data/agent/users.json`

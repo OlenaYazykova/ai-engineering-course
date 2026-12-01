@@ -24,7 +24,7 @@ One line = one task (`agro/agent/tasks.py`):
 | `faults` | `FAULTS` of the run: `kind:tool` (`agro/agent/faults.py`) |
 | `expected`, `sample_answer` | what must happen; a correct answer (the lint checks it against the checks of the answer) |
 | `checks`, `session_checks` | the checks of the whole run and of one session (`agro/agent/checks.py`) |
-| `limits` | limits of `config.toml [agent]` for this task only: the situation "the budget runs out" made explicit (AD17, AT17: $0.001) |
+| `limits` | limits of `config.toml [agent]` for this task only: the situation "the budget runs out" made explicit (AD17, AT17: $0.002) |
 
 Expected numbers of the field data come from the same rule as the tools: the mean of the days of the
 period; the norm is the mean of the same calendar window in 2018–2025 without the year asked, over the

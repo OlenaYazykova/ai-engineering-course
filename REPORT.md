@@ -94,7 +94,7 @@ and required sentences against the results of the tools. Section 2 lists them.
 | Requirement | Done | Checked by |
 |---|---|---|
 | ≥ 2 tools, each does one thing | 7 own tools (`search_bulletins`, `list_bulletins`, `geocode_place`, `get_weather`, `get_forecast`, `send_report`, `remember`) and 4 of the MCP server (`list_fields`, `get_field_metric`, `get_group_metric`, `get_bulletin_facts`) | tasks of every kind: docs, data, routing, external API |
-| a description and a schema of arguments for every tool, kept apart from the code and versioned | Pydantic models of the arguments and results (`agro/agent/tools.py`, `agro/mcp_server/server.py`); descriptions `prompts/agent/tools-v1/v2.json`, `prompts/mcp/tools-v1/v2.json` with changelogs | `make agent-lint`: every tool and argument has a description |
+| a description and a schema of arguments for every tool, kept apart from the code and versioned | Pydantic models of the arguments and results (`agro/agent/tools.py`, `agro/mcp_server/server.py`); descriptions `prompts/agent/tools-v1/v2.json`, `prompts/mcp/tools-v1/v2.json` with changelogs; every description: when to call, when not to, the arguments, what it returns | `make agent-lint`: every tool and argument has a description |
 | limits: steps, tokens / $, a timeout of a tool and of the whole request; the reason of the stop in the trace | `config.toml [agent]`: 8 steps, 12 tool calls, 40 000 tokens, $0.02, 150 s per request, 20 s per tool, 2 repeats of the same call; `trace["stop"]` | AD17 / AT17, AD19 / AT19; unit tests of every limit |
 | "check all documents" stops on the budget with a partial result | a last call without tools makes the partial result; the code adds "stopped on the limit (…): not everything was checked" and "checked M of N" | AD17 / AT17 (budget $0.002) |
 | invalid arguments, an exception or a timeout of a tool do not crash the agent, they come back to the model as text | `agro/agent/executor.py`: every failure is a status and a text "ERROR / NOT DONE … what to do" | AD21 / AT21, AD30 / AT30, unit tests |
@@ -136,7 +136,8 @@ and required sentences against the results of the tools. Section 2 lists them.
 | the cost of 1000 requests | $3.17–3.22 (Summary) |
 | the MCP server runs locally | the agent starts it itself; alone: `make mcp-server` ([README](README.md#mcp-server-of-the-field-data-step-2)) |
 | keys only in `.env` | `.env.example` in the repository, `.env` in `.gitignore` |
-| stretch: eval of the agent in CI with a threshold | job `agent` in [.github/workflows/evals.yml](.github/workflows/evals.yml): the dev set once on every push, the gate ≥ 0.85 of the tasks passed and no action without permission (`make agent-ci`); the first run: pass 0.957 (45 of 47), no action without permission, $3.17 per 1000 ([Actions](https://github.com/OlenaYazykova/ai-engineering-course/actions/runs/46616490527)) |
+| stretch: eval of the agent in CI with a threshold | job `agent` in [.github/workflows/evals.yml](.github/workflows/evals.yml): the dev set once on every push, the gate ≥ 0.85 of the tasks passed and no action without permission (`make agent-ci`); the first run: pass 0.957 (45 of 47), no action without permission, $3.17 per 1000 ([Actions](https://github.com/OlenaYazykova/ai-engineering-course/actions/runs/46616490527)); the run of the next push 0.979. CI makes one run; dev 1.000 above is the mean of the 3 runs of the final version: the difference of 1–2 tasks is the spread of the model between runs, and it is why the gate is 0.85 |
+| stretch: several agents with roles | an orchestrator and the agents of the bulletins and of the field data ([agro/agent/multi.py](agro/agent/multi.py)) on the loop and the checks of the main agent; improved on dev: v1 0.812 → v2 0.958 → v3 0.979 (v3: the route checked by code); v3 blind on test 0.875, the main agent on the same 16 tasks 0.917 (v5g, blind); the table and the failures in [README](README.md) |
 | stretch: tracing in Langfuse | `make agent-langfuse TAG=v6` ([agro/agent/langfuse_export.py](agro/agent/langfuse_export.py)): every saved task run is a trace with the steps of the model, the tool calls and the checks as scores; optional, keys in `.env` |
 
 ### The common mistakes of the assignment
@@ -179,6 +180,8 @@ in none of the rows.
 | v5 | a missing recipient → `needs_input` in code; tools v2 | 0.929 | — |
 | v5 + checks by code (`v5g`) | the period and the metric the user named, the hedge of a source, a fact to remember, the conflict of versions | 1.000 | **0.844** (blind) |
 | **final** (`v6`) | the final answer checked again; the field the user named, the grammatical case of a unit, the layer in memory, the key of a report, the rules by keywords | **1.000** | 0.915 |
+
+![The main agent: the share of tasks passed by version, on dev and on test](reports/hw3/versions.png)
 
 The prompt versions show the limit of a prompt with `gpt-4o-mini`: a rule with two branches ("no recipient — ask; a
 recipient — send") held one branch at the cost of the other. From v5 on, every decision that must not depend on the
@@ -388,7 +391,8 @@ bulletins of 2021–2023" the agent reads them with the search (AD17, AT17).
 ## Reproduce
 
 ```bash
-make run                                             # one command: database, lint, the dev set once
+make run                                             # one command: database, lint, the search index, the dev set once
+                                                     # ~7 min; the first run on a fresh clone also downloads the models and builds the search index (longer)
 make test                                            # the unit tests, no model calls
 make agent-evals SPLIT=dev REPEATS=3 TAG=v6          # about 25 min, about $0.45
 make agent-evals SPLIT=test REPEATS=3 TAG=v6

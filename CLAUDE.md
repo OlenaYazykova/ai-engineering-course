@@ -41,4 +41,4 @@ tools, an MCP server and memory (homework 3, `agro/agent/`, `agro/mcp_server/`, 
 ## Git
 
 - Files are added to a commit by name; only final files are in git.
-- One push at the end of a homework; tags `hw1`, `hw2`, `hw3-v1`, `hw3`.
+- A push after a finished and checked step; tags `hw1`, `hw2`, `hw3-v1`, `hw3`.
