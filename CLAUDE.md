@@ -6,8 +6,9 @@ checks.
 ## The project
 
 Agro-analyst: extraction (homework 1, `agro/extract/`), RAG + evals (homework 2, `agro/rag/`, `evals/`), the agent with
-tools, an MCP server and memory (homework 3, `agro/agent/`, `agro/mcp_server/`, `evals/agent/`). How to run:
-[README.md](README.md). `make test` — unit tests without model calls; `make run` — the current stage in one command.
+tools, an MCP server and memory (homework 3, `agro/agent/`, `agro/mcp_server/`, `evals/agent/`), the API over the agent
+(homework 4, `agro/api/`, `Dockerfile`, `compose.yaml`). How to run: [README.md](README.md). `make test` — unit tests
+without model calls; `make run` — the service without Docker; `docker compose up --build` — with it.
 
 ## How we work
 

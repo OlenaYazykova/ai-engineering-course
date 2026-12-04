@@ -11,6 +11,7 @@ from agro.agent.loop import WITHDRAWN
 from agro.agent.memory import MemoryStore
 from agro.agent.outbox import Outbox
 from agro.agent.settings import settings
+from tests.aio import ask
 
 SETTINGS = {"tool_timeout": 2, "search_timeout": 2, "retries": 2, "backoff": 0.01, "slow_seconds": 5}
 SEARCH = {"best_score": 0.8, "below_threshold": False, "results": [
@@ -26,7 +27,7 @@ class ScriptedLLM:
     def usd(self, i, o):
         return (i * 0.15 + o * 0.6) / 1e6
 
-    def chat(self, messages, specs, max_tokens):
+    async def chat(self, messages, specs, max_tokens):
         self.calls.append({"system": messages[0]["content"], "specs": specs})
         return self.replies.pop(0)
 
@@ -109,13 +110,13 @@ def test_v3_sends_a_question_without_the_company_back_to_the_agent_of_documents(
     m, llm = make([route(data="вологозапаси в Одеській області"),
                    call("search_bulletins", {"query": "вологозапаси Одеська"}),
                    answer("На окремих площах запаси були недостатні [en_jrc_2024-09].")])
-    t = m.session().ask("Яким був стан вологозапасів під кукурудзою в Одеській області?")
+    t = ask(m.session(), "Яким був стан вологозапасів під кукурудзою в Одеській області?")
     assert t["route_fixed_by_code"] == "data → docs" and t["route_model"]["data"] and t["route"]["data"] is None
     assert [c["agent"] for c in t["tool_calls"]] == ["docs"] and names(llm.calls[1]["specs"]) == [
         "list_bulletins", "search_bulletins"]
     m, _ = make([route(data="LAI F-021"), call("get_field_metric", {"field_id": "F-021"}),
                  answer("LAI поля F-021 — 3.84 при нормі 3.97.")])
-    t = m.session().ask("Який LAI на полі F-021 у першій декаді липня 2023?")
+    t = ask(m.session(), "Який LAI на полі F-021 у першій декаді липня 2023?")
     assert "route_fixed_by_code" not in t and t["route"]["data"]
 
 
@@ -123,7 +124,7 @@ def test_a_question_about_bulletins_goes_to_the_agent_of_documents_only(make):
     m, llm = make([route(docs="Як JRC оцінював кукурудзу у вересні 2024?"),
                    call("search_bulletins", {"query": "grain maize production September 2024"}),
                    answer("JRC прогнозував виробництво кукурудзи 26.1 млн т [en_jrc_2024-09].")])
-    t = m.session().ask("Як JRC оцінював кукурудзу у вересні 2024?")
+    t = ask(m.session(), "Як JRC оцінював кукурудзу у вересні 2024?")
     assert t["route"] == {"docs": "Як JRC оцінював кукурудзу у вересні 2024?", "data": None}
     assert names(llm.calls[1]["specs"]) == ["list_bulletins", "search_bulletins"] and llm.calls[0]["specs"] is None
     assert [c["agent"] for c in t["tool_calls"]] == ["docs"] and t["answer"].startswith("JRC прогнозував")
@@ -133,7 +134,7 @@ def test_a_question_about_bulletins_goes_to_the_agent_of_documents_only(make):
 def test_the_agent_of_field_data_cannot_search_the_bulletins(make):
     m, _ = make([route(data="LAI F-021"), call("search_bulletins", {"query": "LAI"}),
                  call("get_field_metric", {"field_id": "F-021"}, "c2"), answer("LAI поля F-021 — 3.84 при нормі 3.97.")])
-    t = m.session().ask("Який LAI на полі F-021 у першій декаді липня 2023?")
+    t = ask(m.session(), "Який LAI на полі F-021 у першій декаді липня 2023?")
     assert [(c["name"], c["status"]) for c in t["tool_calls"]] == [("search_bulletins", "unknown_tool"),
                                                                     ("get_field_metric", "ok")]
     assert t["answer"].startswith("LAI поля F-021 — 3.84")
@@ -143,7 +144,7 @@ def test_two_parts_go_to_both_agents_and_are_joined_with_their_sources(make):
     m, _ = make([route(docs="що JRC про кукурудзу", data="LAI F-021"),
                  call("search_bulletins", {"query": "grain maize"}), answer("Виробництво 26.1 млн т [en_jrc_2024-09]."),
                  call("get_field_metric", {"field_id": "F-021"}, "c2"), answer("LAI 3.84 при нормі 3.97 (MODIS).")])
-    t = m.session().ask("Що JRC писав про кукурудзу у вересні 2024 і який LAI на полі F-021 у липні 2023?")
+    t = ask(m.session(), "Що JRC писав про кукурудзу у вересні 2024 і який LAI на полі F-021 у липні 2023?")
     assert t["answer"] == ("За бюлетенями:\nВиробництво 26.1 млн т [en_jrc_2024-09].\n\n"
                            "За даними наших полів:\nLAI 3.84 при нормі 3.97 (MODIS).")
     assert {c["agent"] for c in t["tool_calls"]} == {"docs", "data"} and set(t["agents"]) == {"docs", "data"}
@@ -152,13 +153,13 @@ def test_two_parts_go_to_both_agents_and_are_joined_with_their_sources(make):
 def test_a_number_from_nowhere_is_withdrawn_as_in_the_main_agent(make):
     m, _ = make([route(docs="кукурудза JRC"), call("search_bulletins", {"query": "maize"}),
                  answer("Виробництво 31.5 млн т [en_jrc_2024-09]."), answer("Виробництво 33 млн т [en_jrc_2024-09].")])
-    t = m.session().ask("Як JRC оцінював кукурудзу у вересні 2024?")
+    t = ask(m.session(), "Як JRC оцінював кукурудзу у вересні 2024?")
     assert t["answer"] == WITHDRAWN["uk"] and t["checks"]["docs"]["first"]["unverified_numbers"] == ["31.5"]
 
 
 def test_a_question_for_nobody_gets_no_tools_and_no_numbers(make):
     m, llm = make([route()])
-    t = m.session().ask("Привіт!")
+    t = ask(m.session(), "Привіт!")
     assert t["answer"] == multi.NOBODY["uk"] and t["tool_calls"] == [] and len(llm.calls) == 1
 
 

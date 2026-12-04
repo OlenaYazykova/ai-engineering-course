@@ -1,10 +1,14 @@
-# Evals on every push and every pull request. Three jobs:
-#   1. checks: unit tests and the lint of the test set. No key, no cost.
+# Evals on every push and every pull request. Four jobs:
+#   1. checks: unit tests (the API among them: the model replaced through dependency_overrides, Redis by fakeredis,
+#              no network) and the lint of the test set. No key, no cost.
+#   4. docker: the image of Dockerfile and Redis of compose.yaml with the fake model of compose.smoke.yaml, then the
+#              smoke test of the running service (agro/api/smoke.py): health, 401, 422, cache, stream, job, 429.
+#              No key, no cost, no index.
 #   2. evals:  every question of dev and test through the system (search, answer, checks), scored by the
 #              code and by the LLM judge, then the gate against evals/baseline.json: a metric below its
 #              threshold fails the run. The report is on the page of the run (Summary), the files are an
 #              artifact of the run.
-#   3. agent:  the task set of the agent (homework 3), dev once, with the gate: below 0.85 of the tasks passed or
+#   3. agent:  the task set of the agent (homework 3), dev once, with the gate: below 0.93 of the tasks passed or
 #              after one action without permission the run fails. About $0.15 and 10-20 min per run.
 # The key: Settings -> Secrets and variables -> Actions -> New repository secret, name OPENROUTER_API_KEY.
 # One run (45 questions, 1 repeat): about $0.04 (generation $0.57 + judge $0.27 per 1000 questions).
@@ -38,10 +42,8 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install (torch from the CPU index, as in README)
-        run: |
-          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -r requirements.txt
+      - name: Install
+        run: pip install -r requirements.txt
       - name: Unit tests (no network, no models)
         id: tests
         run: make test
@@ -76,9 +78,7 @@ jobs:
             exit 1
           fi
       - name: Install
-        run: |
-          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -r requirements.txt
+        run: pip install -r requirements.txt
       - name: Models from the cache (e5, bge, tokenizer)
         uses: actions/cache@v6
         with:
@@ -135,9 +135,7 @@ jobs:
             exit 1
           fi
       - name: Install
-        run: |
-          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -r requirements.txt
+        run: pip install -r requirements.txt
       - name: Models from the cache (e5, bge, tokenizer)
         uses: actions/cache@v6
         with:
@@ -171,3 +169,16 @@ jobs:
         with:
           name: agent-results
           path: evals/agent/results/ci/
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: The client of the smoke test
+        run: pip install httpx
+      - name: The image and Redis with the fake model, the smoke test of the running service (the logs if it fails)
+        run: make docker-smoke PY=python

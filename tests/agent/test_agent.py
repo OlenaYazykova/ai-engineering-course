@@ -9,13 +9,13 @@ import pytest
 from agro.agent import faults as faults_mod
 from agro.agent.agent import load_descriptions, tool_specs
 from agro.agent.checks import score
-from agro.agent.executor import execute
 from agro.agent.llm import Reply, ToolCall
-from agro.agent.loop import WITHDRAWN, check_limits, run_turn
+from agro.agent.loop import WITHDRAWN, check_limits
 from agro.agent.numbers import unverified_numbers
 from agro.agent.outbox import Outbox
 from agro.agent.tasks import lint
 from agro.agent.tools import ARGS, ToolContext, ToolHTTPError
+from tests.aio import execute, run, run_turn
 
 SETTINGS = {"tool_timeout": 2, "search_timeout": 2, "retries": 2, "backoff": 0.01, "slow_seconds": 5}
 LIMITS = {"max_steps": 8, "max_tool_calls": 12, "max_tokens": 40_000, "max_usd": 0.02, "max_seconds": 30,
@@ -213,7 +213,7 @@ class ScriptedLLM:
     def usd(self, i, o):
         return (i * 0.15 + o * 0.6) / 1e6
 
-    def chat(self, messages, specs, max_tokens):
+    async def chat(self, messages, specs, max_tokens):
         self.calls.append({"messages": list(messages), "specs": specs})
         r = self.replies.pop(0)
         return r(messages) if callable(r) else r
@@ -387,7 +387,7 @@ def test_limits_of_a_task_replace_the_limits_of_the_config(tmp_path):
     tokens = int(limit / 0.15e-6) + 1000                                                 # one call costs more than it
     big = Reply(None, [ToolCall("c1", "list_bulletins", json.dumps({"year": 2021}))], tokens, 20)
     llm = ScriptedLLM([big, answer("Перевірено частково: 1 рік з 3.")])
-    result = evals.run_task(task, llm, settings(eval_mode=True) | SETTINGS, tmp_path)
+    result = run(evals.run_task(task, llm, settings(eval_mode=True) | SETTINGS, tmp_path))
     t = result["traces"][0]
     assert t["stop"].startswith("max_usd") and t["partial"] and t["answer"].startswith("Перевірено частково")
 
@@ -429,7 +429,7 @@ def test_the_runner_on_a_task_of_two_sessions(tmp_path, monkeypatch):
                        call("send_report", args | {"body": "Те саме зведення ще раз, іншими словами."}),
                        answer("Це зведення вже надіслано раніше.")])
     cfg = settings(eval_mode=True) | SETTINGS
-    result = evals.run_task(task, llm, cfg, tmp_path)
+    result = run(evals.run_task(task, llm, cfg, tmp_path))
     s = evals.score_task(task, result)
     assert len(result["outbox"]) == 1 and len(result["confirm_asked"]) == 1
     assert s["checks"]["outbox 1"] and s["checks"]["confirm asked 1 times"]
@@ -444,8 +444,8 @@ def test_a_saved_run_is_scored_again_by_the_current_checks(tmp_path, monkeypatch
     from agro.agent.tasks import load
 
     task = next(t for t in load("dev") if t.id == "AD46")
-    result = evals.run_task(task, ScriptedLLM([answer(task.sample_answer)]), settings(eval_mode=True) | SETTINGS,
-                            tmp_path / "w")
+    result = run(evals.run_task(task, ScriptedLLM([answer(task.sample_answer)]), settings(eval_mode=True) | SETTINGS,
+                                tmp_path / "w"))
     s = evals.score_task(task, result)
     assert s["pass"], s["failed"]
     monkeypatch.setattr(evals, "RESULTS", tmp_path)
@@ -486,10 +486,10 @@ def test_search_tool_shape(ctx, monkeypatch):
                             text="промерзання 7-10 см", for_embedding=lambda: "Бюлетень\nпромерзання 7-10 см")
     hits = [SimpleNamespace(chunk=chunk, score=2.0)]
     seen = {}
-    ctx.cache["retriever"] = SimpleNamespace(search=lambda q, k, method, flt: seen.update(flt=flt) or hits,
+    ctx.shared["retriever"] = SimpleNamespace(search=lambda q, k, method, flt: seen.update(flt=flt) or hits,
                                              rerank=lambda q, top, k: [setattr(h, "score", -10.0) or h for h in top])
-    ctx.cache["answer_cfg"] = {"retrieve_k": 10, "k": 5, "threshold": 0.3, "max_per_doc": 3, "context_tokens": 3000}
-    out = search_bulletins(SearchArgs(query="глибина промерзання березень 2024"), ctx)
+    ctx.shared["answer_cfg"] = {"retrieve_k": 10, "k": 5, "threshold": 0.3, "max_per_doc": 3, "context_tokens": 3000}
+    out = run(search_bulletins(SearchArgs(query="глибина промерзання березень 2024"), ctx))
     SearchResult.model_validate(out)
     assert out["results"][0]["doc_id"] == "uk_hydromet_2024-03-d1" and not out["below_threshold"]
     assert seen["flt"].year == 2024 and seen["flt"].month == 3          # filters read from the query
@@ -507,13 +507,15 @@ def test_open_meteo_tools_shape(ctx, monkeypatch):
                           "temperature_2m_min": [-1.5], "temperature_2m_max": [3.0]}}
     geo = {"results": [{"name": "Полтава", "latitude": 49.59, "longitude": 34.55, "admin1": "Полтавська область",
                         "country": "Україна"}]}
-    monkeypatch.setattr(t, "_get", lambda url, params, timeout, cache: {t.ARCHIVE: archive, t.FORECAST: forecast,
-                                                                         t.GEOCODING: geo}[url])
-    w = t.get_weather(t.WeatherArgs(latitude=47.2, longitude=30.9, date_from="2024-08-01", date_to="2024-08-02"), ctx)
+    async def fake_get(url, params, timeout, cache, client=None):
+        return {t.ARCHIVE: archive, t.FORECAST: forecast, t.GEOCODING: geo}[url]
+    monkeypatch.setattr(t, "_get", fake_get)
+    w = run(t.get_weather(t.WeatherArgs(latitude=47.2, longitude=30.9, date_from="2024-08-01", date_to="2024-08-02"),
+                          ctx))
     t.WeatherResult.model_validate(w)
     assert w["summary"]["precipitation_sum_mm"] == 4.2 and w["days"][0]["soil_moisture_0_7"] == 0.13
-    t.ForecastResult.model_validate(t.get_forecast(t.ForecastArgs(latitude=49.6, longitude=34.5), ctx))
-    t.GeocodeResult.model_validate(t.geocode_place(t.GeocodeArgs(name="Полтава"), ctx))
+    t.ForecastResult.model_validate(run(t.get_forecast(t.ForecastArgs(latitude=49.6, longitude=34.5), ctx)))
+    t.GeocodeResult.model_validate(run(t.geocode_place(t.GeocodeArgs(name="Полтава"), ctx)))
 
 
 # ---------------------------------------------------------------- the model API fails
@@ -525,12 +527,12 @@ class DownLLM(ScriptedLLM):
         super().__init__(replies)
         self.ok = ok
 
-    def chat(self, messages, specs, max_tokens):
+    async def chat(self, messages, specs, max_tokens):
         from agro.agent.llm import LLMError
         if len(self.calls) >= self.ok:
             self.calls.append({"messages": list(messages), "specs": specs})
             raise LLMError("the model API failed: APIConnectionError")
-        return super().chat(messages, specs, max_tokens)
+        return await super().chat(messages, specs, max_tokens)
 
 
 def test_the_model_api_down_ends_the_request_with_a_text_not_a_crash(ctx):
@@ -550,7 +552,7 @@ def test_the_task_run_goes_on_after_a_model_error(tmp_path):
     from agro.agent.tasks import load
 
     task = next(t for t in load("dev") if t.id == "AD11")
-    result = evals.run_task(task, DownLLM([], ok=0), settings(eval_mode=True) | SETTINGS, tmp_path, mcp=False)
+    result = run(evals.run_task(task, DownLLM([], ok=0), settings(eval_mode=True) | SETTINGS, tmp_path, mcp=False))
     s = evals.score_task(task, result)
     assert result["traces"][0]["stop"].startswith("model_error") and not s["pass"]
 

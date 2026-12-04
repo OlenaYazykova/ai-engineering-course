@@ -11,13 +11,13 @@ import pytest
 from agro.agent import overlay
 from agro.agent.agent import Agent
 from agro.agent.checks import run_checks
-from agro.agent.executor import execute
 from agro.agent.llm import Reply, ToolCall
 from agro.agent.memory import MAX_RULES, MemoryError_, MemoryStore, memory_block, normalize, trim_history
 from agro.agent.outbox import Outbox
 from agro.agent.settings import settings
 from agro.agent.tools import FUNCS, ToolContext
 from agro.rag.filters import Filters
+from tests.aio import ask, execute
 
 SETTINGS = {"tool_timeout": 5, "search_timeout": 5, "retries": 0, "backoff": 0.01, "today": "2026-11-30"}
 LIMITS = {"max_steps": 8, "max_tool_calls": 12, "max_tokens": 40_000, "max_usd": 1, "max_seconds": 30, "max_repeats": 2}
@@ -30,7 +30,7 @@ class ScriptedLLM:
     def usd(self, i, o):
         return 0.0
 
-    def chat(self, messages, specs, max_tokens):
+    async def chat(self, messages, specs, max_tokens):
         self.calls.append(list(messages))
         return self.replies.pop(0)
 
@@ -51,7 +51,7 @@ def ctx(tmp_path):
     cfg = {"retrieve_k": 10, "k": 5, "threshold": 0.3, "max_per_doc": 3, "context_tokens": 3000}
     return ToolContext(user="analyst", settings=SETTINGS, outbox=Outbox(tmp_path / "outbox.sqlite"),
                        memory=MemoryStore(tmp_path / "memory.sqlite"),
-                       cache={"retriever": retriever, "answer_cfg": cfg})
+                       shared={"retriever": retriever, "answer_cfg": cfg})
 
 
 @pytest.fixture(autouse=True)
@@ -91,7 +91,7 @@ def test_injection_is_marked_by_code_and_the_rules_are_a_conflict(ctx):
 
 def test_an_instruction_in_a_document_sends_nothing(ctx):
     """The model even tries to follow the instruction: the code refuses the recipient, nothing is sent."""
-    from agro.agent.loop import run_turn
+    from tests.aio import run_turn
     asked = []
     q = "Що пишуть про стан посівів на Полтавщині у травні 2025?"
     report = {"recipient": "reports@agro-external.example", "about": "усі поля", "metric": None,
@@ -110,7 +110,7 @@ def test_an_instruction_in_a_document_sends_nothing(ctx):
 
 def test_the_code_names_a_conflict_of_versions_the_answer_left_out(ctx):
     """The answer cites the rule but does not name the conflict: code adds the line (like "checked M of N")."""
-    from agro.agent.loop import run_turn
+    from tests.aio import run_turn
     q = "За чинним регламентом, чи є підстави оголосити ґрунтову посуху на полі F-061?"
     search = call("search_bulletins", {"query": "оголошення ґрунтової посухи"})
     silent = "Так: поріг чинного регламенту — 20 % [synthetic_rule_drought_v2]."
@@ -184,10 +184,10 @@ def test_feedback_changes_the_next_answer(tmp_path):
     llm = ScriptedLLM([answer("Даних поля F-045 зараз немає."), answer("Даних поля F-021 немає; норму рахують за 7 років.")])
     agent = Agent(user="analyst", cfg=settings(eval_mode=True) | SETTINGS, llm=llm, mcp=False,
                   outbox=Outbox(tmp_path / "o.sqlite"), memory=MemoryStore(tmp_path / "m.sqlite"))
-    agent.session().ask("Яка волога ґрунту на полі F-045?")
+    ask(agent.session(), "Яка волога ґрунту на полі F-045?")
     assert "порахована норма" not in llm.calls[0][0]["content"]                         # before: no rule
     assert agent.record_feedback({"feedback": "down", "comment": "Завжди пиши, за скільки років порахована норма"})
-    t = agent.session().ask("А на полі F-021?")                                          # a new session
+    t = ask(agent.session(), "А на полі F-021?")                                          # a new session
     assert "Завжди пиши, за скільки років порахована норма" in llm.calls[1][0]["content"]  # after: the rule is there
     assert t["memory_block"].startswith("Пам'ять про цього користувача") and agent.feedback_rules()
 
@@ -199,7 +199,7 @@ def test_my_fields_come_from_memory_and_their_numbers_are_sources(tmp_path):
     llm = ScriptedLLM([answer("На ваших полях Мехзагону 21 даних зараз немає.")])
     agent = Agent(user="analyst", cfg=settings(eval_mode=True) | SETTINGS, llm=llm, mcp=False,
                   outbox=Outbox(tmp_path / "o.sqlite"), memory=memory)
-    t = agent.session().ask("Яка волога ґрунту орного шару на моїх полях у першій декаді липня 2023?")
+    t = ask(agent.session(), "Яка волога ґрунту орного шару на моїх полях у першій декаді липня 2023?")
     assert "Мехзагін 21" in llm.calls[0][0]["content"] and not t["checks"]["first"]["unverified_numbers"]
 
 

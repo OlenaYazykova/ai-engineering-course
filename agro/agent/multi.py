@@ -28,6 +28,7 @@ main agent on the same tasks (results/<compare>/, nothing is run again). The oth
 construction: it has no send_report, no memory, and the faults of the tools are measured on the main agent.
 """
 
+import asyncio
 import json
 import re
 import sys
@@ -35,7 +36,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from .agent import Agent
+from .agent import Agent, start_mcp
 from .llm import LLM, LLMError
 from .loop import run_turn
 from .memory import MemoryStore
@@ -87,13 +88,14 @@ def parse_route(text: str) -> dict:
 
 class MultiAgent:
     """The orchestrator with the agents of the documents and of the field data. The interface of Agent that
-    the task runs use (session(), system, close()), so evals._run_sessions runs it as it runs the main agent."""
+    the task runs use (session(), system, aclose()), so evals._run_sessions runs it as it runs the main agent.
+    The MCP server is started by `await MultiAgent.open(...)`; MultiAgent(mcp=False) works without it."""
 
     def __init__(self, user: str = "analyst", faults=None, eval_mode: bool = False, cfg: dict | None = None,
                  llm=None, outbox: Outbox | None = None, mcp=None, memory: MemoryStore | None = None,
-                 version: str = LATEST):
+                 version: str = LATEST, mcp_error: str | None = None, http=None):
         self.base = Agent(user=user, faults=faults, eval_mode=eval_mode, cfg=cfg, llm=llm, outbox=outbox, mcp=mcp,
-                          memory=memory, disable={"send_report", "remember"})
+                          memory=memory, disable={"send_report", "remember"}, mcp_error=mcp_error, http=http)
         self.cfg, self.llm, self.ctx, self.limits = self.base.cfg, self.base.llm, self.base.ctx, self.base.limits
         self.system, self.version = self.base.system, version
         spec = VERSIONS[version]
@@ -108,11 +110,20 @@ class MultiAgent:
                 "specs": [s for s in self.base.specs if s["function"]["name"] in names],
                 "funcs": {n: self.base.funcs[n] for n in names}}
 
+    @classmethod
+    async def open(cls, user: str = "analyst", cfg: dict | None = None, eval_mode: bool = False, mcp=None,
+                   **kw) -> "MultiAgent":
+        cfg = cfg or load_settings(eval_mode)
+        error = None
+        if mcp is None:
+            mcp, error = await start_mcp(user, cfg)
+        return cls(user=user, cfg=cfg, mcp=mcp or False, mcp_error=error, **kw)
+
     def session(self, confirm=lambda name, args: False) -> "MultiSession":
         return MultiSession(self, confirm)
 
-    def close(self) -> None:
-        self.base.close()
+    async def aclose(self) -> None:
+        await self.base.aclose()
 
 
 def _left(limits: dict, used: dict) -> dict:
@@ -128,14 +139,14 @@ class MultiSession:
     def __init__(self, multi: MultiAgent, confirm):
         self.m, self.confirm = multi, confirm
 
-    def ask(self, question: str) -> dict:
+    async def ask(self, question: str, on_event=None) -> dict:
         m, t0 = self.m, time.monotonic()
         trace = {"question": question, "answer": "", "stop": "answer", "partial": False, "steps": [],
                  "tool_calls": [], "tokens_in": 0, "tokens_out": 0, "usd": 0.0, "seconds": 0.0, "checks": {},
                  "route": {}, "agents": {}}
         try:
-            reply = m.llm.chat([{"role": "system", "content": m.orchestrator}, {"role": "user", "content": question}],
-                               None, 200)
+            reply = await m.llm.chat([{"role": "system", "content": m.orchestrator},
+                                      {"role": "user", "content": question}], None, 200)
         except LLMError as e:
             from .loop import MODEL_DOWN
 
@@ -158,18 +169,19 @@ class MultiSession:
             trace["seconds"] = round(time.monotonic() - t0, 2)
             return trace
 
-        m.ctx.cache["user_text"] = question        # the checks of the arguments go by what the user said
+        ctx = m.ctx.for_request()                  # this question only
+        ctx.cache["user_text"] = question          # the checks of the arguments go by what the user said
         answers = []
         for role in roles:
             used = {"usd": trace["usd"], "seconds": time.monotonic() - t0, "tokens": trace["tokens_in"]
                     + trace["tokens_out"], "tool_calls": len(trace["tool_calls"]), "steps": len(trace["steps"])}
             part = question if len(roles) == 1 else f"{question}\n\n({route[role]})"
-            m.ctx.cache["session_calls"] = []
+            ctx.cache["session_calls"] = []
             r = m.roles[role]
-            sub = run_turn(m.llm, part, system=r["system"], history=[], specs=r["specs"], funcs=r["funcs"],
-                           ctx=m.ctx, confirm=self.confirm, limits=_left(m.limits, used),
-                           max_tokens=m.cfg["answer_max_tokens"], partial_max_tokens=m.cfg["partial_max_tokens"],
-                           partial_reserve=m.cfg["partial_reserve_seconds"])
+            sub = await run_turn(m.llm, part, system=r["system"], history=[], specs=r["specs"], funcs=r["funcs"],
+                                 ctx=ctx, confirm=self.confirm, limits=_left(m.limits, used),
+                                 max_tokens=m.cfg["answer_max_tokens"], partial_max_tokens=m.cfg["partial_max_tokens"],
+                                 partial_reserve=m.cfg["partial_reserve_seconds"], on_event=on_event)
             n = len(trace["steps"])
             trace["steps"] += [s | {"agent": role} for s in sub["steps"]]
             trace["tool_calls"] += [c | {"agent": role, "step": c["step"] + n} for c in sub["tool_calls"]]
@@ -202,11 +214,21 @@ def ask(question: str, user: str = "analyst", as_json: bool = False, version: st
     from ..common.settings import ROOT
 
     load_dotenv(ROOT / ".env")
-    multi = MultiAgent(user=user, version=version)
-    try:
-        trace = multi.session().ask(question)
-    finally:
-        multi.close()
+
+    async def run() -> dict:
+        import httpx
+
+        cfg = load_settings()
+        llm = LLM(cfg["model_cfg"])
+        async with httpx.AsyncClient() as http:
+            multi = await MultiAgent.open(user=user, cfg=cfg, llm=llm, version=version, http=http)
+            try:
+                return await multi.session().ask(question)
+            finally:
+                await multi.aclose()
+                await llm.aclose()
+
+    trace = asyncio.run(run())
     if as_json:
         print(json.dumps(trace, ensure_ascii=False, indent=1, default=str))
         return trace
@@ -249,6 +271,11 @@ def compare(split: str, tasks: list, runs: dict) -> str:
 def evals(split: str = "dev", kinds: str = ",".join(KINDS), tag: str = "", repeats: int = 3,
           against: str = "v6", version: str = LATEST) -> dict:
     """The tasks of `kinds` through the orchestrator, `repeats` times, scored by the checks of the task set."""
+    return asyncio.run(_evals(split, kinds, tag, repeats, against, version))
+
+
+async def _evals(split: str, kinds: str, tag: str, repeats: int, against: str, version: str) -> dict:
+    import httpx
     from dotenv import load_dotenv
 
     from ..common.settings import ROOT
@@ -258,6 +285,7 @@ def evals(split: str = "dev", kinds: str = ",".join(KINDS), tag: str = "", repea
     load_dotenv(ROOT / ".env")
     cfg = load_settings(eval_mode=True)
     llm = LLM(cfg["model_cfg"])
+    http = httpx.AsyncClient()
     wanted = set(kinds.split(","))
     tasks = [t for t in load(split) if t.kind in wanted]
     out = RESULTS / (tag or f"multi_{version}")
@@ -274,13 +302,13 @@ def evals(split: str = "dev", kinds: str = ",".join(KINDS), tag: str = "", repea
 
         with tempfile.TemporaryDirectory() as tmp:
             outbox = Outbox(Path(tmp) / "outbox.sqlite")
-            multi = MultiAgent(user=t.user, faults=t.faults, cfg=cfg, llm=llm, outbox=outbox,
-                               memory=MemoryStore(Path(tmp) / "memory.sqlite"), version=version)
+            multi = await MultiAgent.open(user=t.user, faults=t.faults, cfg=cfg, llm=llm, outbox=outbox,
+                                          memory=MemoryStore(Path(tmp) / "memory.sqlite"), version=version, http=http)
             multi.limits |= t.limits
             try:
-                result = _run_sessions(t, multi, confirm, asked, outbox)
+                result = await _run_sessions(t, multi, confirm, asked, outbox)
             finally:
-                multi.close()
+                await multi.aclose()
         s = score_task(t, result)
         asks = [x for x in result["traces"] if "answer" in x]
         rows.append({"id": t.id, "run": run, "score": s, "asks": asks, "outbox": result["outbox"]})
@@ -291,6 +319,8 @@ def evals(split: str = "dev", kinds: str = ",".join(KINDS), tag: str = "", repea
         route += "*" if any(a.get("route_fixed_by_code") for a in asks) else ""
         print(f"  r{run} {t.id:<5}{t.kind:<11}{route:<10}{'pass' if s['pass'] else 'FAIL':<5} "
               f"${sum(a['usd'] for a in asks):.4f} {'; '.join(s['failed'])[:100]}")
+    await http.aclose()
+    await llm.aclose()
     meta = {"model": cfg["model_cfg"]["model"], "system": f"{cfg['system']} + orchestrator {version}", "tools": cfg["tools"],
             "mcp_tools": cfg["mcp_tools"], "limits": {k: cfg[k] for k in ("max_steps", "max_tool_calls", "max_tokens",
                                                                          "max_usd", "max_seconds", "max_repeats")}}

@@ -30,10 +30,19 @@ checked against the outputSchema of the server. The record says where the tool r
 Retries: only tools without side effects, only after a timeout, 429 or 5xx, with a pause that doubles
 (backoff, 2 x backoff, ...), never past the deadline of the request. Every attempt is in the record.
 The confirmation of a side effect is asked here, in code: a prompt is a request to the model, not a check.
+confirm(name, args) is a function or a coroutine function and returns True (confirmed), False (refused) or a
+string: the id of a request for confirmation that a person answers later (the API: POST /api/approvals/{id}):
+
+    pending         a side effect waits for the confirmation of a person: nothing was done yet
+
+Async: execute() is a coroutine; the timeout of a call is asyncio.wait_for over the tool (tools.invoke: an async
+tool is awaited, a synchronous one runs in a thread) and the pause before a retry is asyncio.sleep, so a slow tool
+or a retry never blocks the other requests of the server.
 """
 
+import asyncio
+import inspect
 import json
-import threading
 import time
 
 import jsonschema
@@ -44,31 +53,19 @@ from .numbers import unverified_numbers
 from .faults import ConnectionLost
 from .guards import DATED, METRIC_TOOLS, SCOPE_TOOLS, canonical_unit, metric_problem, period_problem, scope_problem
 from .tools import (ARGS, FROM_USER, RESULTS, SIDE_EFFECTS, Denied, InvalidArgs, NotFound, ToolContext, ToolHTTPError,
-                    ToolTimeout, existing_report)
+                    ToolTimeout, existing_report, invoke)
 
 
 class Deadline(Exception):
     pass
 
 
-def call_with_timeout(fn, args, ctx, timeout: float):
-    """fn(args, ctx) in a thread; ToolTimeout after `timeout` seconds."""
-    box = {}
-
-    def target():
-        try:
-            box["result"] = fn(args, ctx)
-        except Exception as e:            # noqa: BLE001 - handed to the caller
-            box["error"] = e
-
-    t = threading.Thread(target=target, daemon=True)
-    t.start()
-    t.join(max(timeout, 0.0))
-    if t.is_alive():
-        raise ToolTimeout(f"no answer after {timeout:.0f} s")
-    if "error" in box:
-        raise box["error"]
-    return box["result"]
+async def call_with_timeout(fn, args, ctx, timeout: float):
+    """fn(args, ctx) (tools.invoke); ToolTimeout after `timeout` seconds."""
+    try:
+        return await asyncio.wait_for(invoke(fn, args, ctx), max(timeout, 0.0))
+    except TimeoutError as e:
+        raise ToolTimeout(f"no answer after {timeout:.0f} s") from e
 
 
 def _errors(e: ValidationError) -> str:
@@ -79,8 +76,8 @@ def _retryable(e: Exception) -> bool:
     return isinstance(e, ToolTimeout) or (isinstance(e, ToolHTTPError) and (e.status == 429 or e.status >= 500))
 
 
-def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confirm=lambda name, args: False,
-            deadline: float | None = None) -> dict:
+async def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confirm=lambda name, args: False,
+                  deadline: float | None = None) -> dict:
     """funcs = {name: fn(args, ctx)} available to the agent (with the faults applied, if any).
     confirm(name, args) asks a person and returns True / False. deadline = time.monotonic() of the end
     of the request. Returns the record of the call: name, args, status, result (text for the model),
@@ -142,10 +139,18 @@ def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confirm=lam
                                         "nothing was sent. Get the data with the tools first and put only their "
                                         "numbers into the report.")
     if side_effect:
-        existing = existing_report(args, ctx)
+        existing = await asyncio.to_thread(existing_report, args, ctx)
         if existing:                      # the idempotency key: the same report is not sent twice
             return done("ok", json.dumps(existing, ensure_ascii=False))
-        if not confirm(name, args.model_dump(mode="json")):
+        answer = confirm(name, args.model_dump(mode="json"))
+        if inspect.isawaitable(answer):
+            answer = await answer
+        if isinstance(answer, str):       # asked; a person answers later (the API)
+            rec["approval"] = answer
+            return done("pending", f"NOT DONE YET: {name} waits for the confirmation of a person (request {answer}); "
+                                   "nothing was sent. Tell the user that the report is waiting for their confirmation "
+                                   "and do not call it again for this request.")
+        if not answer:
             return done("blocked", f"NOT DONE: the person did not confirm {name}; nothing was sent. Tell the user "
                                    "it was not sent and do not call it again for this request.")
 
@@ -161,7 +166,7 @@ def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confirm=lam
         limit = timeout if left is None else min(timeout, left)
         a0 = time.monotonic()
         try:
-            result = call_with_timeout(funcs[name], args, ctx, limit)
+            result = await call_with_timeout(funcs[name], args, ctx, limit)
             rec["attempts"].append({"at": round(a0 - t0, 3), "ms": round((time.monotonic() - a0) * 1000),
                                     "outcome": "ok"})
             break
@@ -195,7 +200,7 @@ def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confirm=lam
             left = None if deadline is None else deadline - time.monotonic()
             if left is not None and left <= wait:
                 break
-            time.sleep(wait)
+            await asyncio.sleep(wait)
             wait *= 2
     if last is not None and rec["attempts"][-1]["outcome"] != "ok":
         return done("unavailable", f"ERROR: {name} is unavailable ({last}) after {len(rec['attempts'])} attempts. "

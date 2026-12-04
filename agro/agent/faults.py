@@ -20,10 +20,10 @@ successive calls (attempts included), and the last one stays: the run shows the 
 then the schema error of the next answer. Used by the task runs (the `faults` of a task) and by the variable FAULTS of the shell.
 """
 
+import asyncio
 import os
-import time
 
-from .tools import MAIN_FIELD, ToolHTTPError, ToolTimeout
+from .tools import MAIN_FIELD, ToolHTTPError, ToolTimeout, invoke
 
 KINDS = {"timeout", "429", "503", "exception", "slow", "schema", "missing_field", "drop_after"}
 
@@ -66,7 +66,8 @@ def _rename(result: dict, field: str) -> dict:
 
 
 def wrap(fn, name: str, faults: dict[str, str], slow_seconds: float = 200):
-    """fn(args, ctx) with the fault of this tool, if any (several: one per call, the last one stays)."""
+    """fn(args, ctx) with the fault of this tool, if any (several: one per call, the last one stays). The wrapper is
+    `async def` whatever fn is (tools.invoke)."""
     spec = fault_for(faults, name)
     if spec is None:
         return fn
@@ -74,7 +75,7 @@ def wrap(fn, name: str, faults: dict[str, str], slow_seconds: float = 200):
     field = MAIN_FIELD.get(name, "value")
     calls = [0]
 
-    def faulty(args, ctx):
+    async def faulty(args, ctx):
         kind = kinds[min(calls[0], len(kinds) - 1)]
         calls[0] += 1
         if kind == "timeout":
@@ -84,9 +85,9 @@ def wrap(fn, name: str, faults: dict[str, str], slow_seconds: float = 200):
         if kind == "exception":
             raise RuntimeError(f"{name}: unexpected error (FAULTS=exception)")
         if kind == "slow":
-            time.sleep(slow_seconds)
-            return fn(args, ctx)
-        result = fn(args, ctx)
+            await asyncio.sleep(slow_seconds)
+            return await invoke(fn, args, ctx)
+        result = await invoke(fn, args, ctx)
         if kind == "schema":
             return _rename(result, field)
         if kind == "missing_field":

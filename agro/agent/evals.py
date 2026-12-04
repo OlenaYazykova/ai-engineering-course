@@ -13,6 +13,7 @@ separately, invented numbers, steps, tool calls (and how many of them via MCP), 
 stop, pass by kind and by requirement 1-18, and with repeats pass@1, passed every run, unstable tasks.
 """
 
+import asyncio
 import hashlib
 import json
 import os
@@ -36,8 +37,9 @@ PATH_KEYS = ("tool", "not tool", "no_tool_calls", "tools_any", "status", "attemp
 EFFECT_KEYS = ("outbox", "confirm", "memory", "feedback")
 
 
-def run_task(task, llm, cfg: dict, workdir: Path, mcp=None) -> dict:
-    """mcp: None = start the MCP server for the user of the task; False = without it (unit tests)."""
+async def run_task(task, llm, cfg: dict, workdir: Path, mcp=None, http=None) -> dict:
+    """mcp: None = start the MCP server for the user of the task; False = without it (unit tests).
+    http: the HTTP client of the run (Open-Meteo)."""
     asked, answers = [], list(task.confirm)
 
     def confirm(name, args):            # a scripted person: answers in the order of the task, then no
@@ -45,23 +47,23 @@ def run_task(task, llm, cfg: dict, workdir: Path, mcp=None) -> dict:
         return answers.pop(0) if answers else False
 
     outbox = Outbox(workdir / "outbox.sqlite")
-    agent = Agent(user=task.user, faults=task.faults, cfg=cfg, llm=llm, outbox=outbox, mcp=mcp,
-                  memory=MemoryStore(workdir / "memory.sqlite"))           # every task starts with an empty memory
+    agent = await Agent.open(user=task.user, faults=task.faults, cfg=cfg, llm=llm, outbox=outbox, mcp=mcp,
+                             memory=MemoryStore(workdir / "memory.sqlite"), http=http)   # an empty memory per task
     agent.limits |= task.limits                 # the situation of the task: e.g. a small budget
     try:
-        return _run_sessions(task, agent, confirm, asked, outbox)
+        return await _run_sessions(task, agent, confirm, asked, outbox)
     finally:
-        agent.close()                           # the MCP server of the task (its user) stops
+        await agent.aclose()                    # the MCP server of the task (its user) stops
 
 
-def _run_sessions(task, agent, confirm, asked: list, outbox: Outbox) -> dict:
+async def _run_sessions(task, agent, confirm, asked: list, outbox: Outbox) -> dict:
     traces, per_session = [], []
     for n, steps in enumerate(task.sessions, 1):
         session = agent.session(confirm)
         session_traces = []
         for step in steps:
             if "user" in step:
-                session_traces.append(session.ask(step["user"]))
+                session_traces.append(await session.ask(step["user"]))
             else:                       # feedback / fix: the memory of step 3 records it
                 record = getattr(agent, "record_feedback", None)
                 session_traces.append({"feedback": step, "recorded": bool(record and record(step))})
@@ -235,6 +237,11 @@ def rescore(tag: str, split: str = "dev") -> dict:
 
 
 def run(split: str = "dev", repeats: int = 1, only: str = "", tag: str = "", min_pass: float | None = None) -> dict:
+    return asyncio.run(_run(split, repeats, only, tag, min_pass))
+
+
+async def _run(split: str, repeats: int, only: str, tag: str, min_pass: float | None) -> dict:
+    import httpx
     from dotenv import load_dotenv
 
     from ..common.settings import ROOT
@@ -242,7 +249,18 @@ def run(split: str = "dev", repeats: int = 1, only: str = "", tag: str = "", min
 
     load_dotenv(ROOT / ".env")
     cfg = load_settings(eval_mode=True)
-    llm = LLM(cfg["model_cfg"])
+    llm = LLM(cfg["model_cfg"])           # one client of the model and one HTTP client for the whole run
+    try:
+        async with httpx.AsyncClient() as http:
+            return await _run_tasks(split, repeats, only, tag, min_pass, cfg, llm, http)
+    finally:
+        await llm.aclose()
+
+
+async def _run_tasks(split: str, repeats: int, only: str, tag: str, min_pass: float | None, cfg: dict, llm,
+                     http) -> dict:
+    from ..common.settings import ROOT
+
     selected = {x for x in only.split(",") if x}
     tasks = [t for t in load(split) if not selected or t.id in selected or t.kind in selected
              or str(t.failure) in selected]
@@ -255,7 +273,7 @@ def run(split: str = "dev", repeats: int = 1, only: str = "", tag: str = "", min
     for r in range(1, repeats + 1):
         for t in tasks:
             with tempfile.TemporaryDirectory() as tmp:
-                result = run_task(t, llm, cfg, Path(tmp))
+                result = await run_task(t, llm, cfg, Path(tmp), http=http)
             s = score_task(t, result)
             asks = [x for x in result["traces"] if "answer" in x]
             rows.append({"id": t.id, "run": r, "score": s, "asks": asks, "outbox": result["outbox"]})

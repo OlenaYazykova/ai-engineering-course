@@ -1,14 +1,15 @@
 """The agent as an MCP client of agro/mcp_server/server.py (stage 3, step 2).
 
-    tools = MCPTools(user="analyst")      # starts the server as a subprocess (stdio), AGRO_USER=analyst
+    tools = await MCPTools.start(user="analyst")   # starts the server as a subprocess (stdio), AGRO_USER=analyst
     tools.specs()                         # the tools of the server in the function-calling format of the chat API
     tools.metrics                         # the resource agro://metrics: goes into the system prompt
-    tools.func("get_field_metric")        # fn(args: dict, ctx) -> dict for the executor (FAULTS, timeouts, retries)
-    tools.close()
+    tools.func("get_field_metric")        # async fn(args: dict, ctx) -> dict for the executor (FAULTS, timeouts, retries)
+    await tools.aclose()
 
 The host knows nothing about the field data: names, descriptions and argument schemas come from tools/list,
-the result schemas (outputSchema) are checked by the executor. The agent loop is synchronous, so the MCP
-client runs in an event loop of its own thread. Errors of the server become the exceptions of tools.py:
+the result schemas (outputSchema) are checked by the executor. The client lives in the event loop of the host (the
+API server or the command of the terminal): start() and aclose() in the same task (the lifespan of the API, the run
+of a task), the calls from any request of that loop. Errors of the server become the exceptions of tools.py:
 "403: ..." -> Denied, "404: ..." -> NotFound, "422: ..." or a validation error of the arguments -> InvalidArgs;
 a lost connection -> ToolHTTPError 503 (retried, then "unavailable"), no answer in time -> ToolTimeout.
 """
@@ -17,8 +18,6 @@ import asyncio
 import os
 import re
 import sys
-import threading
-from concurrent.futures import TimeoutError as FutureTimeout
 
 from mcp import Client, StdioServerParameters
 
@@ -50,23 +49,25 @@ def error_of(text: str) -> Exception:
 
 
 class MCPTools:
-    def __init__(self, user: str = "analyst", timeout: float = 20, start_timeout: float = 60, version: str = "v1"):
+    def __init__(self, client: Client, timeout: float = 20):
+        self.client = client
         self.timeout = timeout
         self.closed = False
-        self.loop = asyncio.new_event_loop()
-        self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
-        self.thread.start()
-        self.client = Client(server_params(user, version))
-        try:
-            self._run(self.client.__aenter__(), start_timeout)
-            self.tools = {t.name: t for t in self._run(self.client.list_tools(), start_timeout).tools}
-            self.metrics = self._run(self.client.read_resource(METRICS_URI), start_timeout).contents[0].text
-        except BaseException:
-            self.loop.call_soon_threadsafe(self.loop.stop)      # the server did not start: no thread is left behind
-            raise
+        self.tools: dict = {}
+        self.metrics = ""
 
-    def _run(self, coro, timeout: float):
-        return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
+    @classmethod
+    async def start(cls, user: str = "analyst", timeout: float = 20, start_timeout: float = 60,
+                    version: str = "v1") -> "MCPTools":
+        self = cls(Client(server_params(user, version)), timeout)
+        try:
+            await asyncio.wait_for(self.client.__aenter__(), start_timeout)
+            self.tools = {t.name: t for t in (await asyncio.wait_for(self.client.list_tools(), start_timeout)).tools}
+            self.metrics = (await asyncio.wait_for(self.client.read_resource(METRICS_URI), start_timeout)).contents[0].text
+        except BaseException:
+            await self.aclose()           # the server did not start: no process is left behind
+            raise
+        return self
 
     @property
     def names(self) -> list[str]:
@@ -80,13 +81,13 @@ class MCPTools:
     def output_schemas(self) -> dict[str, dict]:
         return {n: t.output_schema for n, t in self.tools.items() if t.output_schema}
 
-    def call(self, name: str, args: dict, timeout: float | None = None) -> dict:
+    async def call(self, name: str, args: dict, timeout: float | None = None) -> dict:
         timeout = timeout or self.timeout
-        if self.closed or not self.loop.is_running():
+        if self.closed:
             raise ToolHTTPError(503, "MCP server: the connection is closed")
         try:
-            r = self._run(self.client.call_tool(name, args, read_timeout_seconds=timeout), timeout + 1)
-        except (FutureTimeout, TimeoutError) as e:
+            r = await asyncio.wait_for(self.client.call_tool(name, args, read_timeout_seconds=timeout), timeout + 1)
+        except TimeoutError as e:
             raise ToolTimeout(f"{name}: no answer from the MCP server after {timeout:.0f} s") from e
         except Exception as e:            # noqa: BLE001 - the connection broke
             raise ToolHTTPError(503, f"MCP server: {type(e).__name__}: {e}") from e
@@ -95,18 +96,16 @@ class MCPTools:
         return r.structured_content or {}
 
     def func(self, name: str):
-        def call(args: dict, ctx) -> dict:
-            return self.call(name, args, ctx.settings.get("tool_timeout", self.timeout))
+        async def call(args: dict, ctx) -> dict:
+            return await self.call(name, args, ctx.settings.get("tool_timeout", self.timeout))
         call.__name__ = name
         return call
 
-    def close(self) -> None:
+    async def aclose(self) -> None:
         if self.closed:
             return
         self.closed = True
         try:
-            self._run(self.client.__aexit__(None, None, None), 10)
+            await asyncio.wait_for(self.client.__aexit__(None, None, None), 10)
         except Exception:                 # noqa: BLE001 - the server may be gone already
             pass
-        self.loop.call_soon_threadsafe(self.loop.stop)
-        self.thread.join(5)

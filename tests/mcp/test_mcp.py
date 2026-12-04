@@ -14,14 +14,14 @@ import sys
 import pytest
 from mcp import Client
 
-from agro.agent.executor import execute
 from agro.agent.faults import wrap
 from agro.agent.llm import Reply, ToolCall
-from agro.agent.loop import run_turn
 from agro.agent.mcp_client import MCPTools, error_of
 from agro.agent.tools import Denied, InvalidArgs, NotFound, ToolContext
 from agro.common.settings import ROOT
 from agro.mcp_server import server as srv
+from tests.aio import ask, execute, run_turn
+from tests.aio import run as arun     # the event loop of the agent (the MCP client lives in it)
 
 DESCRIPTIONS = json.loads((ROOT / "prompts" / "mcp" / "tools-v1.json").read_text(encoding="utf-8"))
 F021_LAI = {"field_id": "F-021", "metric": "lai", "date_from": "2023-07-01", "date_to": "2023-07-10"}
@@ -50,9 +50,9 @@ async def _tools():
 @pytest.fixture(scope="module")
 def stdio():
     """The server as the agent starts it: a subprocess over stdio, user analyst."""
-    tools = MCPTools(user="analyst")
+    tools = arun(MCPTools.start(user="analyst"))
     yield tools
-    tools.close()
+    arun(tools.aclose())
 
 
 # ---------------------------------------------------------------- tools/list: descriptions from the file
@@ -75,13 +75,13 @@ def test_the_host_chooses_the_version_of_the_descriptions():
     """config.toml [agent] mcp_tools -> AGRO_MCP_TOOLS of the subprocess: the same tools, other descriptions."""
     v2 = json.loads((ROOT / "prompts" / "mcp" / "tools-v2.json").read_text(encoding="utf-8"))
     assert {n: set(d["params"]) for n, d in v2.items()} == {n: set(d["params"]) for n, d in DESCRIPTIONS.items()}
-    tools = MCPTools(user="analyst", version="v2")
+    tools = arun(MCPTools.start(user="analyst", version="v2"))
     try:
         props = tools.tools["get_field_metric"].input_schema["properties"]
         assert props["field_id"]["description"] == v2["get_field_metric"]["params"]["field_id"] \
             != DESCRIPTIONS["get_field_metric"]["params"]["field_id"]
     finally:
-        tools.close()
+        arun(tools.aclose())
 
 
 # ---------------------------------------------------------------- numbers = the expected numbers of the tasks
@@ -169,20 +169,20 @@ def test_the_database_is_read_only():
 
 def test_stdio_client_gets_tools_resource_and_rights_of_its_user(stdio):
     assert set(stdio.names) == set(DESCRIPTIONS) and "загальний запас води" in stdio.metrics
-    assert stdio.call("get_field_metric", F021_LAI)["value"] == 3.841
+    assert arun(stdio.call("get_field_metric", F021_LAI))["value"] == 3.841
     with pytest.raises(Denied):
-        stdio.call("get_field_metric", F021_LAI | {"field_id": "F-033"})
+        arun(stdio.call("get_field_metric", F021_LAI | {"field_id": "F-033"}))
     with pytest.raises(NotFound):
-        stdio.call("get_field_metric", F021_LAI | {"field_id": "F-250"})
-    k5 = MCPTools(user="agronomist_k5")                                            # AD37: the same server, another user
+        arun(stdio.call("get_field_metric", F021_LAI | {"field_id": "F-250"}))
+    k5 = arun(MCPTools.start(user="agronomist_k5"))                                            # AD37: the same server, another user
     try:
-        r = k5.call("get_field_metric", {"field_id": "F-033", "metric": "moisture_0-20", "date_from": "2024-07-11",
-                                         "date_to": "2024-07-20"})
+        r = arun(k5.call("get_field_metric", {"field_id": "F-033", "metric": "moisture_0-20",
+                                              "date_from": "2024-07-11", "date_to": "2024-07-20"}))
         assert (round(r["value"], 2), round(r["norm"], 2)) == (30.79, 44.16)
         with pytest.raises(Denied):
-            k5.call("get_field_metric", F021_LAI)                                  # and no access to the others
+            arun(k5.call("get_field_metric", F021_LAI))                                  # and no access to the others
     finally:
-        k5.close()
+        arun(k5.aclose())
 
 
 def ctx_for(stdio):
@@ -224,7 +224,7 @@ class ScriptedLLM:
     def usd(self, i, o):
         return 0.0
 
-    def chat(self, messages, specs, max_tokens):
+    async def chat(self, messages, specs, max_tokens):
         return self.replies.pop(0)
 
 
@@ -235,13 +235,13 @@ def test_agent_uses_the_mcp_tool_and_its_numbers_pass_the_check(tmp_path):
 
     llm = ScriptedLLM([Reply(None, [ToolCall("c1", "get_field_metric", json.dumps(F021_LAI))], 100, 20),
                        Reply("LAI поля F-021 — 3.84 при нормі 3.97 (норма 2018–2025), MODIS.", [], 100, 30)])
-    agent = Agent(user="analyst", cfg=settings(eval_mode=True), llm=llm, outbox=Outbox(tmp_path / "o.sqlite"))
+    agent = arun(Agent.open(user="analyst", cfg=settings(eval_mode=True), llm=llm, outbox=Outbox(tmp_path / "o.sqlite")))
     try:
         assert set(DESCRIPTIONS) <= set(agent.names) and "загальний запас води" in agent.system
         assert {s["function"]["name"] for s in agent.specs} == set(agent.names)
-        t = agent.session().ask("Яким був LAI на полі F-021 у першій декаді липня 2023 порівняно з нормою поля?")
+        t = ask(agent.session(), "Яким був LAI на полі F-021 у першій декаді липня 2023 порівняно з нормою поля?")
     finally:
-        agent.close()
+        arun(agent.aclose())
     assert t["tool_calls"][0]["transport"] == "mcp" and t["tool_calls"][0]["status"] == "ok"
     assert t["stop"] == "answer" and not t["checks"]["first"]["unverified_numbers"]   # 2018–2025 from agro://metrics
 
@@ -284,19 +284,20 @@ def test_agent_works_on_when_the_mcp_server_does_not_start(tmp_path, monkeypatch
     from agro.agent.settings import settings
 
     monkeypatch.setenv("AGRO_DB", str(tmp_path / "missing.sqlite"))             # the server exits at once
-    agent = Agent(user="analyst", cfg=settings(eval_mode=True), llm=ScriptedLLM([]), outbox=Outbox(tmp_path / "o.sqlite"))
+    agent = arun(Agent.open(user="analyst", cfg=settings(eval_mode=True), llm=ScriptedLLM([]),
+                            outbox=Outbox(tmp_path / "o.sqlite")))
     try:
         assert agent.mcp is None and agent.mcp_error and "search_bulletins" in agent.names
         assert not set(DESCRIPTIONS) & set(agent.names) and "Дані полів компанії зараз недоступні" in agent.system
     finally:
-        agent.close()
+        arun(agent.aclose())
 
 
 def test_a_server_gone_during_the_conversation_is_unavailable_not_a_crash():
-    tools = MCPTools(user="analyst")
+    tools = arun(MCPTools.start(user="analyst"))
     f, ctx = {"get_field_metric": tools.func("get_field_metric")}, ctx_for(tools)
     assert execute("get_field_metric", json.dumps(F021_LAI), f, ctx)["status"] == "ok"
-    tools.close()                                                                  # the connection is gone
+    arun(tools.aclose())                                                           # the connection is gone
     rec = execute("get_field_metric", json.dumps(F021_LAI), f, ctx)
     assert rec["status"] == "unavailable" and len(rec["attempts"]) == 3
 

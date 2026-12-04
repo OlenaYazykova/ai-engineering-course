@@ -9,10 +9,107 @@ of the AI Engineering course; it grows stage by stage, plan: [PROJECT_PLAN.md](P
 | 1. Structured extraction (homework 1) | bulletin text → JSON (soil moisture, crops, hazards, yield outlook) | `agro/extract/` | `make extract-…` | `hw1` | [reports/hw1.md](reports/hw1.md) |
 | 2. RAG + evals (homework 2) | question → answer with sources, evals in CI | `agro/rag/`, `evals/` | `make rag-…`, `make evals-…` | `hw2-v1` (steps 1-2), `hw2` | [reports/hw2.md](reports/hw2.md) |
 | 3. Agent (homework 3) | question → agent with tools (bulletins, field data over MCP, weather, reports) → answer | `agro/agent/`, `agro/mcp_server/`, `evals/agent/` | `make agent-…`, `make mcp-server` | `hw3-v1` (steps 1-2), `hw3` | [REPORT.md](REPORT.md), [REFLECTION.md](REFLECTION.md) |
+| 4. Production (homework 4) | the agent behind an API: keys, limits, budget, cache, stream, background jobs, Docker | `agro/api/`, `Dockerfile`, `compose.yaml` | `docker compose up --build`, `make run` | — | — |
 
 Shared code: `agro/common/` (model providers, response cache, paths), `agro/corpus/` (the documents:
 download, reading every format, OCR, cleaning, duplicates). `make test` runs the unit tests of every stage,
-`make run` the pipeline of the current stage.
+`make run` starts the service of the current stage without Docker.
+
+## Stage 4: the API (homework 4)
+
+The agent of stage 3 behind FastAPI ([agro/api/](agro/api/)): JSON and a stream (SSE), Pydantic schemas, an
+asynchronous client of the model created once, the cache, the rate limit and the daily budget per API key in Redis, a
+batch of questions in the background, Docker and compose. The logic of the agent is not rewritten: its loop, executor,
+tools and MCP client became `async` (the same steps and checks; `make test` and the dev set of the agent are the proof).
+
+```bash
+cp .env.example .env               # OPENROUTER_API_KEY and API_KEYS (key:user, the user decides whose fields the agent sees)
+docker compose up --build          # the API on http://127.0.0.1:8000 (docs: /docs) and Redis; the models and the index from .models/ and .cache/
+make run                           # the same without Docker for the API: Redis in Docker (or REDIS_URL), uvicorn
+curl -s -X POST localhost:8000/api/ask -H "X-API-Key: <key>" -H "Content-Type: application/json" \
+     -d '{"question": "Яким був LAI на полі F-021 у першій декаді липня 2023?"}'
+curl -sN -X POST localhost:8000/api/ask/stream -H "X-API-Key: <key>" -H "Content-Type: application/json" \
+     -d '{"question": "Що писав JRC про кукурудзу у вересні 2024?"}'
+make docker-smoke                  # what CI runs: the image and Redis with a fake model, the smoke test (no key, no cost)
+```
+
+The first start of the service builds the search index if `.cache/` has none (several minutes on a CPU, and the
+models, ~4 GB, are downloaded into `.models/`): `/api/health` says `building`, then `loading`, then `ready`, and
+`docker compose ps` shows the service `starting` until then. With the index of `make agent-ci` / `make rag-index` in
+`.cache/` the index is taken as it is and only the models are loaded. Only one process can use the local Qdrant of
+`.cache/qdrant` at a time: stop the service before `make agent-evals` or `make evals` on the same folder.
+
+| Endpoint | What |
+|---|---|
+| `POST /api/ask` | `{"question", "session_id"?}` → the answer, its sources, `stop`, `cached`, the side effect waiting for a person, tokens and $ |
+| `POST /api/ask/stream` | the same as Server-Sent Events: `start`, `cache`, `step` (a call of the model), `tool_start` / `tool`, `guard`, then `answer` and `done`; `error` instead of a broken stream |
+| `POST /api/batch` → `202` | up to 10 questions in the background (more is 422); `GET /api/jobs/{id}` (also `/jobs/{id}`): `queued` / `running` / `done` / `interrupted`, `processed` of `total`, the results |
+| `GET /api/approvals`, `POST /api/approvals/{id}` | the reports waiting for confirmation; `{"approve": true}` sends, `false` refuses |
+| `GET` / `DELETE /api/memory`, `POST /api/feedback` | what the agent remembers about the user; 👍 / 👎 / a correction (a rule for the next answers) |
+| `GET /api/me`, `GET /api/health` | the user of the key, its clusters, the limit and the budget used; Redis, the index, the MCP servers, the model |
+
+**The order of the checks** of a request: the API key (`401`, nothing else is touched) → the schema (`422`, never
+`500`: an empty or a 2001-character question, a wrong type, an unknown field) → the rate limit (`429` + `Retry-After`)
+→ the budget of the day (`429` + `Retry-After` to midnight UTC) → the cache → the agent. A question of a conversation
+that is still running is `409`. The model down after the retries: `503` + `Retry-After` (the stream: an `error`
+event), and nothing is cached.
+
+**Keys, limits, budget** (`config.toml [api]`, the keys in `.env`): `API_KEYS=key:user,...` — the key is the client,
+the user of `data/agent/users.json` is its rights on the MCP server. Redis gets the id of a key (the first 12 hex of
+its sha256), never the key. The limit: 10 requests per key per minute, a fixed window, `INCRBY` and `EXPIRE` in one
+`MULTI` (a counter can never be left without its TTL); a cached answer counts as one request, a batch of N questions
+as N when it is accepted (at most 10, the limit of a minute; a batch that does not fit in what is left of the minute
+is 429 as a whole). The budget: $0.50 of the model per key per day. Before a request runs it reserves the most it may
+cost (`max_usd` of the agent, $0.02; `INCRBYFLOAT` and `EXPIRE` in one `MULTI`), after it the reservation becomes its
+real cost, so twenty requests at once cannot spend past the budget (a test sends 20 at once with a budget for 2: 2
+pass, 18 get 429). A cached answer counts in the limit but costs nothing. The agent checks `max_usd` before every call
+of the model, so one request may pass it by the cost of its last call (a fraction of a cent).
+
+**The cache** (Redis, TTL 1 h). The key is everything the answer depends on: the question (spaces normalized), the
+model, the versions of the system prompt, of the tool descriptions and of the MCP tool descriptions, the user and its
+clusters (the rights), a hash of the memory of the user (its facts and its rules from feedback), the version of the
+index and the corpus, and the date (the prompt has "today"). A new prompt, other rights or a new rule from feedback
+is a new key, so the cache never gives an answer of before the change.
+
+**What is not cached and why:**
+- an answer that asked for a side effect or did one (`send_report`: waiting for confirmation, refused, sent) or wrote
+  to memory (`remember`): a copy would skip the confirmation of a person, or the write;
+- an answer to a question of a conversation with a history: it depends on the earlier questions;
+- a partial answer (a limit stopped the agent), a withdrawn one (the checks of the code), an answer after an error of
+  the model or a tool (`unavailable`, `timeout`, `schema_error`, ...): the next request may succeed, and an error must
+  not be served for an hour;
+- the answers of another user: the user and its rights are in the key; memory and feedback are not answers, they are
+  read from SQLite for every question.
+
+**Background jobs.** `POST /api/batch` answers `202` with a `job_id` at once; the questions run after the answer in
+the same process (FastAPI `BackgroundTasks`), one after another, each through the cache and the budget of the key;
+a question that fails gets `error` in its result and the job goes on. The state is in Redis (TTL 24 h; Redis of compose
+keeps it on disk, `appendonly`). Why `BackgroundTasks` and not a queue with a worker: the agent needs the search
+models in memory (e5 and the bge reranker, several GB), and a worker would load them a second time on a laptop. The
+price: a job is executed only by the process that accepted it. **When the server restarts**, a job that was `queued`
+or `running` is never finished by anybody: at the next start the service marks it `interrupted` (with the answers it
+already had), and the client sends the batch again; the questions already answered come from the cache.
+(A queue with a worker, e.g. arq, would run it again, and then the work must be safe to repeat: `send_report` already
+is, by its idempotency key.)
+
+**Async all the way down.** The client of the model (`AsyncOpenAI`) and the HTTP client of the weather tools
+(`httpx.AsyncClient`) are created once (the lifespan of the API, or once per command of the terminal) and handed to
+the endpoints through `Depends`; the MCP client lives in the event loop of the server. The search (embeddings, BM25,
+the reranker) is CPU work: it runs in a thread, one search at a time (`search_slots`), the others wait in a queue. A
+test sends five requests at once to a model that thinks for 1 s: they end in about 1 s, not 5. A question gets a
+context of its own: two questions of one user at once do not mix what each user said or found. Limitation: a
+search that ran past its timeout cannot be stopped (a thread), it finishes in the background and its result is
+dropped; the next search waits for it.
+
+**Tests without network** (`tests/api/`, in `make test` and in the job `checks` of CI): the model is replaced through
+`app.dependency_overrides[get_llm]` by a fake that counts its calls, Redis by fakeredis, the agents run without the
+MCP server. They check 401 and 422 (the counter is not touched), the cache (the model is not called again; spaces; a
+new prompt, other rights, new memory), errors not cached, 503 of the model, 429 with `Retry-After` and the TTL of the
+counter, the budget (a refused reservation is given back; 20 at once), the order of the events of the stream and the
+`error` event, a batch with a failed question, `interrupted` after a restart, a side effect: nothing without a person,
+another key's request is 404, a second "yes" sends nothing twice. The job `docker` of CI builds the image, starts it
+with Redis and a fake model and runs `agro/api/smoke.py` over HTTP.
+
 
 ## Stage 3: the agent (homework 3)
 
@@ -24,11 +121,13 @@ invented number on any run. How the work with the coding agent went: [REFLECTION
 [CLAUDE.md](CLAUDE.md).
 
 **CI:** on every push the job `agent` of [.github/workflows/evals.yml](.github/workflows/evals.yml) runs the dev set
-of the agent once with a gate: below 0.85 of the tasks passed, or after one action without permission, the run fails.
+of the agent once with a gate: below 0.93 of the tasks passed, or after one action without permission, the run fails.
 The first run: pass 0.957 (45 of 47 tasks), no action without permission, no invented number, $3.17 per 1000 requests
 ([Actions](https://github.com/OlenaYazykova/ai-engineering-course/actions/runs/46616490527)); the run of the next push: 0.979 (46 of 47).
 CI makes one run; dev 1.000 in REPORT is the mean of the 3 runs of the final version. The difference of 1–2 tasks is the
-spread of the model between runs, and it is why the gate is 0.85.
+spread of the model between runs. The gate is 0.93 (homework 4; it was 0.85): the lowest single run of the final
+version is 0.957 (CI), 0.93 lets 3 of 47 tasks fail, one more than the worst run seen, so a regression of the agent
+fails CI and the spread does not.
 
 ![The job agent in CI](reports/hw3/ci_agent.png)
 
@@ -48,7 +147,7 @@ The key is only in `.env` (`OPENROUTER_API_KEY`, copy `.env.example`).
 
 ```bash
 pip install --no-cache-dir -r requirements.txt   # Python 3.10+ (mcp 2.x); in a venv on the data disk
-make run                                          # one command: database of the MCP server, lint, the search index (e5, from the chunks in git), the dev set once
+make agent-ci                                     # the search index (e5, from the chunks in git) and the dev set once with the gate
                                                   # ~7 min, ~$0.15; the first run on a fresh clone also downloads the models and builds the search index (longer)
 make agent-db                                     # the database of the MCP server (also done by make test / run)
 make agent-ask Q="Яким був LAI на полі F-021 у першій декаді липня 2023?"   # the agent starts the MCP server itself
@@ -58,7 +157,7 @@ make agent-chat                                   # a conversation: /down, /fix,
 make agent-lint                                   # the task set and every tool description, no model calls
 make agent-evals SPLIT=dev                        # the task set with deterministic checks
 make agent-rescore TAG=v2                         # a saved run scored again in place by the current checks (no model calls)
-make agent-ci                                     # what CI runs: the dev set once with the gate (≥ 0.85, no action without permission)
+make agent-ci                                     # what CI runs: the dev set once with the gate (≥ 0.93, no action without permission)
 make agent-langfuse TAG=v6                        # a saved run -> Langfuse traces and scores (keys in .env, no model calls)
 make agent-multi Q="..."                          # one question through the orchestrator and its two agents (v3)
 make agent-multi-evals                            # the orchestrator on the 16 tasks of dev x3 next to the main agent; SPLIT=test COMPARE=v5g,v6
@@ -318,10 +417,10 @@ errors: **[reports/hw2.md](reports/hw2.md)**.
 ### Run
 
 ```bash
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu   # EasyOCR (comparison) needs torch
 make install
+pip install --no-cache-dir -r requirements-ocr.txt   # only for EasyOCR (ocr_engine = "easyocr", make rag-ocr-compare): torch first, see the file
 make fetch          # optional: originals into data/raw/ to rebuild the corpus (one CSV is exported by hand: the command says how)
-make run            # = make rag-ingest rag-chunk rag-lint-testset rag-index rag-retrieval-eval rag-threshold rag-answer-eval evals
+make rag-run        # = make rag-ingest rag-chunk rag-lint-testset rag-index rag-retrieval-eval rag-threshold rag-answer-eval evals
                     # without the originals (a fresh clone) it runs from the cleaned corpus in git
 make evals          # what CI runs, from the chunks in git (no `make fetch` needed): index, evals of dev and test, gate
 make rag-ask Q="Яку максимальну температуру повітря зафіксували в Миколаєві в першій декаді липня 2023 року?"

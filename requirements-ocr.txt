@@ -1,0 +1,7 @@
+# OCR of scanned pages with EasyOCR (homework 2): only for `make rag-ingest` with ocr_engine = "easyocr" in
+# config.toml and for `make rag-ocr-compare`. The default engine ("vision") and the transcripts kept in data/ocr/ do
+# not need it, and neither do the service, the agent or the tests.
+# Install torch first from the CPU index (much smaller than the default):
+#   pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
+#   pip install --no-cache-dir -r requirements-ocr.txt
+easyocr>=1.7

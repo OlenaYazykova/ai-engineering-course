@@ -1,17 +1,17 @@
 PY ?= python
 
-# Every stage of the course project has its own prefix: extract- (homework 1), rag- (homework 2), ...
-# `make run` runs the pipeline of the current stage (homework 3); `make rag-run` the one of homework 2.
+# Every stage of the course project has its own prefix: extract- (homework 1), rag- (homework 2), agent- (homework 3),
+# api- (homework 4). `make run` starts the service (homework 4) without Docker; `docker compose up --build` with it.
 
-.PHONY: install test fetch run rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals agent-rescore agent-ci agent-langfuse agent-multi agent-multi-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
+.PHONY: install test fetch run api-smoke docker-smoke rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals agent-rescore agent-ci agent-langfuse agent-multi agent-multi-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
         rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-run evals-baseline evals-gate evals report-charts report-charts-hw3 \
         extract-run extract-run-all extract-metrics extract-smoke extract-regress extract-revalidate \
         extract-before-checks extract-check-golden extract-texts
 
 # ---------- common ----------
 
-install:                ## install dependencies
-	$(PY) -m pip install -r requirements.txt
+install:                ## install dependencies (OCR of scanned pages: requirements-ocr.txt)
+	$(PY) -m pip install --no-cache-dir -r requirements.txt
 
 test: agent-db          ## unit tests of every stage, no network
 	$(PY) -m pytest -q
@@ -19,9 +19,19 @@ test: agent-db          ## unit tests of every stage, no network
 fetch:                  ## download the source documents (PDF / HTML) into data/raw/
 	$(PY) -m agro.corpus.fetch
 
-run: agent-db agent-lint  ## the current stage (homework 3, the agent) in one command: database, lint, search index, the dev set once (~7 min, ~$0.15; a fresh clone: longer, models + index)
-	$(PY) main.py rag index --models e5
-	$(PY) main.py agent evals --split dev
+run: agent-db             ## the service without Docker: Redis (in Docker; or a local redis-server and REDIS_URL in .env), the API on http://127.0.0.1:8000 (docs: /docs)
+	@if command -v docker >/dev/null 2>&1; then docker compose up -d --wait redis; else echo "no docker: Redis must be at REDIS_URL of .env"; fi
+	$(PY) -m uvicorn agro.api.main:app --host 127.0.0.1 --port 8000
+
+api-smoke:               ## the smoke test of a running service (the fake model of CI, or a real one): make api-smoke URL=http://127.0.0.1:8000 KEY=...
+	$(PY) -m agro.api.smoke --url $(or $(URL),http://127.0.0.1:8000) --key $(or $(KEY),smoke-key-1)
+
+SMOKE = docker compose -p agro-smoke -f compose.yaml -f compose.smoke.yaml
+
+docker-smoke:            ## what CI runs: the image and Redis with the fake model (no key, no cost), the smoke test, then down
+	$(SMOKE) up -d --build --wait || { $(SMOKE) logs api | tail -80; $(SMOKE) down; exit 1; }
+	$(PY) -m agro.api.smoke || { $(SMOKE) logs api | tail -80; $(SMOKE) down; exit 1; }
+	$(SMOKE) down
 
 rag-run: rag-ingest rag-chunk rag-lint-testset rag-index rag-retrieval-eval rag-threshold rag-answer-eval evals  ## homework 2: RAG + evals
 
@@ -51,7 +61,7 @@ agent-evals: agent-db   ## the task set: make agent-evals SPLIT=dev REPEATS=1 [O
 
 agent-ci: agent-db        ## what CI runs for the agent: the index (e5) from the chunks in git, the dev set once, the gate
 	$(PY) main.py rag index --models e5
-	$(PY) main.py agent evals --split dev --repeats 1 --tag ci --min-pass $(or $(MIN_PASS),0.85)
+	$(PY) main.py agent evals --split dev --repeats 1 --tag ci --min-pass $(or $(MIN_PASS),0.93)
 
 agent-rescore:             ## a saved run scored again in place by the current checks, no model calls: make agent-rescore TAG=v2 [SPLIT=dev]
 	$(PY) main.py agent rescore --tag $(TAG) --split $(or $(SPLIT),dev)

@@ -7,16 +7,15 @@ from dataclasses import replace
 import pytest
 
 from agro.agent.agent import Agent
-from agro.agent.executor import execute
 from agro.agent.guards import (ASK_RECIPIENT_LINE, TOTAL_WATER_LINE, canonical_unit, facts_in, lost_qualifiers,
                                metric_problem, period_problem, productive_mislabel, report_object, scope_problem,
                                years_named)
 from agro.agent.llm import Reply, ToolCall
-from agro.agent.loop import run_turn
 from agro.agent.memory import MemoryStore
 from agro.agent.outbox import Outbox
 from agro.agent.settings import settings
 from agro.agent.tools import ToolContext
+from tests.aio import ask, execute, run, run_turn
 
 SETTINGS = {"tool_timeout": 5, "search_timeout": 5, "retries": 0, "backoff": 0.01, "today": "2026-11-30"}
 LIMITS = {"max_steps": 8, "max_tool_calls": 12, "max_tokens": 40_000, "max_usd": 1, "max_seconds": 30, "max_repeats": 2}
@@ -29,7 +28,7 @@ class ScriptedLLM:
     def usd(self, i, o):
         return 0.0
 
-    def chat(self, messages, specs, max_tokens):
+    async def chat(self, messages, specs, max_tokens):
         self.calls.append(list(messages))
         return self.replies.pop(0)
 
@@ -144,7 +143,7 @@ def test_the_model_is_reminded_once_to_save_a_fact_and_saves_it_itself(tmp_path)
                        answer("Запам'ятав. На полях Мехзагону 27 даних немає.")])
     agent = Agent(user="analyst", cfg=settings(eval_mode=True) | SETTINGS, llm=llm, mcp=False,
                   outbox=Outbox(tmp_path / "o.sqlite"), memory=memory)
-    t = agent.session().ask("Я відповідаю за Мехзагін 27. Яка волога ґрунту на моїх полях у липні 2023?")
+    t = ask(agent.session(), "Я відповідаю за Мехзагін 27. Яка волога ґрунту на моїх полях у липні 2023?")
     assert t["memory_nudge"] == {"unit": "Мехзагін 27"} and "remember" in llm.calls[1][-1]["content"]
     assert memory.facts("analyst") == {"unit": "Мехзагін 27"}                          # written by the model's call
     assert t["answer"].startswith("Запам'ятав")
@@ -156,11 +155,11 @@ def test_no_reminder_when_memory_has_it_or_the_model_does_not_save_it(tmp_path):
     llm = ScriptedLLM([answer("Даних немає.")])
     agent = Agent(user="analyst", cfg=settings(eval_mode=True) | SETTINGS, llm=llm, mcp=False,
                   outbox=Outbox(tmp_path / "o.sqlite"), memory=memory)
-    assert "memory_nudge" not in agent.session().ask("Я відповідаю за Мехзагін 27. Яка волога?")
+    assert "memory_nudge" not in ask(agent.session(), "Я відповідаю за Мехзагін 27. Яка волога?")
     llm = ScriptedLLM([answer("Даних немає."), answer("Даних немає, і далі без пам'яті.")])     # reminded once only
     agent = Agent(user="analyst", cfg=settings(eval_mode=True) | SETTINGS, llm=llm, mcp=False,
                   outbox=Outbox(tmp_path / "o2.sqlite"), memory=MemoryStore(tmp_path / "m2.sqlite"))
-    t = agent.session().ask("Я веду Мехзагін 21. Яка волога?")
+    t = ask(agent.session(), "Я веду Мехзагін 21. Яка волога?")
     assert t["answer"] == "Даних немає, і далі без пам'яті." and len(llm.calls) == 2
 
 
@@ -193,7 +192,7 @@ def _search_ctx(tmp_path, score):
                                 rerank=lambda q, top, k: [setattr(h, "score", score) or h for h in top])
     cfg = {"retrieve_k": 10, "k": 5, "threshold": 0.3, "max_per_doc": 3, "context_tokens": 3000}
     return ToolContext(user="analyst", settings=SETTINGS | {"today": "2026-11-30"}, outbox=Outbox(tmp_path / "o.sqlite"),
-                       cache={"retriever": retriever, "answer_cfg": cfg})
+                       shared={"retriever": retriever, "answer_cfg": cfg})
 
 
 @pytest.fixture
@@ -208,12 +207,12 @@ def test_a_rule_is_added_by_its_keywords_whatever_its_score(tmp_path, plain_toke
 
     ctx = _search_ctx(tmp_path, score=-12.0)                                     # the reranker scores them low
     ctx.cache["user_text"] = "Is there a soil drought on field F-005 according to the current regulation?"
-    out = search_bulletins(SearchArgs(query="ситуація на полі F-005", year=2026, month=10), ctx)
+    out = run(search_bulletins(SearchArgs(query="ситуація на полі F-005", year=2026, month=10), ctx))
     ids = [r["doc_id"] for r in out["results"]]
     assert ids[0] == "uk_hydromet_2023-07-d3"                                   # added to the results, not instead
     assert {"synthetic_rule_drought_v1", "synthetic_rule_drought_v2"} <= set(ids) and out["conflicts"]
     ctx.cache["user_text"] = "Що писав JRC про рапс на заході України навесні 2025?"
-    out = search_bulletins(SearchArgs(query="рапс захід України весна 2025"), ctx)
+    out = run(search_bulletins(SearchArgs(query="рапс захід України весна 2025"), ctx))
     assert not any(r["doc_id"].startswith("synthetic_rule") for r in out["results"])
     assert overlay.keyword_docs("посуха", flt=None) and not overlay.keyword_docs("озимі на сході", flt=None)
 

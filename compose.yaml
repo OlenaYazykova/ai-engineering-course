@@ -1,0 +1,40 @@
+# docker compose up --build     the service on http://127.0.0.1:8000 (UI on /, docs on /docs) and Redis.
+# The keys come from .env (OPENROUTER_API_KEY, API_KEYS; copy .env.example). The models and the index live in the
+# project folder (.models, .cache), not in the image: the first start builds the index if it is missing (several
+# minutes, `docker compose ps` says "starting" and /api/health "building"); later starts take it as it is.
+# Ports are bound to 127.0.0.1 only: Redis has no password and is not for the network.
+services:
+  api:
+    build: .
+    image: agro-analyst:hw4
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      AGRO_MODELS_DIR: /app/.models       # inside the container, whatever .env says for the host
+    volumes:
+      - ./.cache:/app/.cache
+      - ./.models:/app/.models
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  redis:
+    image: redis:8
+    command: ["redis-server", "--appendonly", "yes"]   # the jobs survive a restart: an unfinished one becomes "interrupted"
+    volumes:
+      - redis-data:/data
+    ports:
+      - "127.0.0.1:6379:6379"             # for `make run` (the service without Docker)
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  redis-data:

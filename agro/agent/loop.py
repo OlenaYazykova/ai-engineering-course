@@ -41,8 +41,16 @@ returned more documents than the answer cites, code adds a line "checked M of N 
 (trace["coverage"]): the model is not trusted to say that it did not go through everything. In the same way,
 when search_bulletins found two versions of one rule (conflicts) and the answer cites one of them without naming
 the conflict with every version cited, code adds the line "Конфлікт версій регламенту: діє ...; інша: ..." (trace["conflict_note"]).
+
+Async (homework 4): run_turn is a coroutine; the model and the tools are awaited, so one request waiting for the
+model does not stop the others. on_event(event) (a function or a coroutine function) gets every stage as it
+happens, for the stream of the API (SSE): {"type": "step"} after a call of the model (kind, ms, tokens, $, the tools
+it asked for), {"type": "tool_start"} and {"type": "tool"} around a tool call (status, ms, MCP or local), {"type":
+"guard", "stage": "output"} when the checks of the answer made the model try again, withdrew the answer or
+completed it by code. The text of the answer is not an event: it is given after the checks (trace["answer"]).
 """
 
+import inspect
 import json
 import re
 import time
@@ -225,12 +233,30 @@ def unsaved_facts(question: str, ctx, funcs: dict) -> dict[str, str]:
     return {k: v for k, v in facts_in(question).items() if saved.get(k) != v}
 
 
-def run_turn(llm, question: str, *, system: str, history: list[dict], specs: list[dict], funcs: dict, ctx,
-             confirm, limits: dict, max_tokens: int = 700, partial_max_tokens: int = 500,
-             partial_reserve: float = 20.0, session_sources: list[str] | None = None) -> dict:
+async def run_turn(llm, question: str, *, system: str, history: list[dict], specs: list[dict], funcs: dict, ctx,
+                   confirm, limits: dict, max_tokens: int = 700, partial_max_tokens: int = 500,
+                   partial_reserve: float = 20.0, session_sources: list[str] | None = None, on_event=None) -> dict:
     """One question of a session. history = the earlier user / assistant messages of the session.
     Returns the trace; trace["answer"] is the text for the user (never None)."""
     t0 = time.monotonic()
+
+    async def emit(event: dict) -> None:
+        if on_event is not None:
+            r = on_event(event)
+            if inspect.isawaitable(r):
+                await r
+
+    async def chat(messages_: list[dict], specs_: list[dict] | None, max_tokens_: int, kind: str) -> Reply:
+        c0 = time.monotonic()
+        reply = await llm.chat(messages_, specs_, max_tokens_)
+        account(reply, kind, round((time.monotonic() - c0) * 1000))
+        step = trace["steps"][-1]
+        await emit({"type": "step", "n": len(trace["steps"]), "kind": kind, "ms": step["ms"],
+                    "tokens_in": reply.tokens_in, "tokens_out": reply.tokens_out,
+                    "usd": round(llm.usd(reply.tokens_in, reply.tokens_out), 6),
+                    "tools": [c.name for c in reply.tool_calls]})
+        return reply
+
     base_sources = [system, question, *(m["content"] for m in history if m["role"] == "user"), *(session_sources or [])]
     work = {**limits, "max_seconds": max(limits["max_seconds"] - partial_reserve, 0)}   # time for model + tools
     deadline = t0 + work["max_seconds"]
@@ -238,10 +264,10 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
     trace = {"question": question, "answer": None, "stop": "", "partial": False, "steps": [], "tool_calls": [],
              "tokens_in": 0, "tokens_out": 0, "usd": 0.0, "seconds": 0.0, "checks": {}}
 
-    def account(reply: Reply, kind: str) -> None:
+    def account(reply: Reply, kind: str, ms: int = 0) -> None:
         trace["steps"].append({"kind": kind, "content": reply.content,
                                "tool_calls": [{"name": c.name, "args": c.arguments} for c in reply.tool_calls],
-                               "tokens_in": reply.tokens_in, "tokens_out": reply.tokens_out})
+                               "tokens_in": reply.tokens_in, "tokens_out": reply.tokens_out, "ms": ms})
         trace["tokens_in"] += reply.tokens_in
         trace["tokens_out"] += reply.tokens_out
         trace["usd"] += llm.usd(reply.tokens_in, reply.tokens_out)
@@ -253,11 +279,10 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
             stop = reason
             break
         try:
-            reply = llm.chat(messages, specs, max_tokens)
+            reply = await chat(messages, specs, max_tokens, "model")
         except LLMError as e:                          # the model is down: stop, do not crash
             stop = f"model_error: {e}"
             break
-        account(reply, "model")
         messages.append(assistant_message(reply))
         if not reply.tool_calls:
             pending = {} if nudged else unsaved_facts(question, ctx, funcs)
@@ -280,9 +305,14 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
                                             "step": len(trace["steps"])})
                 continue
             ctx.cache["sources"] = base_sources + [c["result"] for c in trace["tool_calls"] if c["status"] == "ok"]
-            rec = execute(call.name, call.arguments, funcs, ctx, confirm, deadline)
+            await emit({"type": "tool_start", "name": call.name, "step": len(trace["steps"])})
+            rec = await execute(call.name, call.arguments, funcs, ctx, confirm, deadline)
             rec["step"] = len(trace["steps"])
             trace["tool_calls"].append(rec)
+            await emit({"type": "tool", "name": call.name, "step": rec["step"], "status": rec["status"],
+                        "ms": rec.get("ms", 0), "transport": rec.get("transport", "local"),
+                        "attempts": len(rec.get("attempts", [])), **{k: rec[k] for k in ("guard", "injection",
+                                                                                         "approval") if k in rec}})
             messages.append({"role": "tool", "tool_call_id": call.id, "content": rec["result"]})
             if rec["status"] == "deadline":
                 stop = f"max_seconds: the time ran out during {call.name}"
@@ -297,8 +327,7 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
         else:
             note = {"role": "user", "content": PARTIAL_NOTE.format(reason=stop.split(":")[0])}
             try:
-                reply = llm.chat(messages + [note], None, partial_max_tokens)
-                account(reply, "partial")
+                reply = await chat(messages + [note], None, partial_max_tokens, "partial")
                 trace["answer"], trace["partial"] = (reply.content or "").strip(), True
             except LLMError as e:
                 trace["answer"], trace["model_error"] = MODEL_DOWN[lang], str(e)
@@ -326,9 +355,11 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
                 first["wrong_language"] and "відповідь не мовою питання: відповідай "
                 + ("англійською" if text_language(question) == "en" else "українською")) if x)
             note = {"role": "user", "content": RETRY_NOTE.format(problems=problems)}
+            await emit({"type": "guard", "stage": "output", "action": "retry",
+                        "problems": [k for k, v in first.items() if v]})
             try:
-                reply = llm.chat(messages + [{"role": "assistant", "content": trace["answer"]}, note], None, max_tokens)
-                account(reply, "retry")
+                reply = await chat(messages + [{"role": "assistant", "content": trace["answer"]}, note], None,
+                                   max_tokens, "retry")
             except LLMError as e:                      # no second try: the first answer is judged as it is
                 trace["model_error"] = str(e)
                 reply = Reply(trace["answer"])
@@ -337,6 +368,8 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
             trace["first_answer"] = trace["answer"]
             if has_problems(second):
                 trace["answer"], trace["checks"]["withdrawn"] = WITHDRAWN[lang], True
+                await emit({"type": "guard", "stage": "output", "action": "withdrawn",
+                            "problems": [k for k, v in second.items() if v]})
             else:
                 trace["answer"] = (reply.content or "").strip()
     if (stop == "answer" or trace["partial"]) and not trace["checks"].get("withdrawn"):
@@ -347,6 +380,7 @@ def run_turn(llm, question: str, *, system: str, history: list[dict], specs: lis
             (recipient_not_asked(trace["answer"], calls), ASK_RECIPIENT_LINE[lang])) if missing]
         if added:
             trace["completed_by_code"] = added
+            await emit({"type": "guard", "stage": "output", "action": "completed_by_code"})
             trace["answer"] = "\n\n".join([trace["answer"], *added])
     if trace["partial"] and not trace["checks"].get("withdrawn"):
         limit = (trace["checks"].get("retry_skipped") or stop).split(":")[0]

@@ -1,8 +1,9 @@
 """The agent assembled: prompt + tool descriptions + tools (with faults, if any) + a session of questions.
 
-    agent = Agent(user="analyst")                    # settings from config.toml [agent]
+    agent = await Agent.open(user="analyst")         # settings from config.toml [agent]; starts the MCP server
     session = agent.session(confirm=ask_person)
-    trace = session.ask("Яка волога ґрунту ...?")
+    trace = await session.ask("Яка волога ґрунту ...?", on_event=print)   # on_event: the stages as they happen
+    await agent.aclose()
 
 The model sees for every tool its name, the description and the JSON schema of the arguments, built from
 the Pydantic model of tools.ARGS with the descriptions of prompts/agent/tools-<version>.json.
@@ -11,6 +12,8 @@ The tools of the field data come from the MCP server (step 2): Agent starts it f
 agro://metrics into the system prompt ({metrics}); the numbers of the resource are thus in the sources
 of the check of numbers, like the rest of the prompt. If the server does not start, the agent works on with its
 own tools and the prompt says the field data are unavailable. Agent(mcp=False): only the local tools (unit tests).
+One Agent serves every request of its user (the API keeps one per user): a question gets a context of its own
+(ToolContext.for_request), so two questions of one user at once do not mix what each user said or found.
 Memory (step 3, memory.py): a session keeps the earlier questions and answers of one conversation within
 `history_tokens` (short-term; the oldest pairs are dropped first); a new session starts with an empty history,
 but the facts about the user (tool `remember`) and the rules from feedback (record_feedback) stay and go into the
@@ -34,11 +37,11 @@ MCP_DOWN = ("Дані полів компанії зараз недоступн�
             "мехзагони чи кластери чесно скажи, що ці дані зараз недоступні; не бери замість них погоду чи бюлетені.")
 
 
-def start_mcp(user: str, cfg: dict) -> tuple["MCPTools | None", str | None]:
+async def start_mcp(user: str, cfg: dict) -> tuple["MCPTools | None", str | None]:
     """The MCP server of the field data for this user; if it does not start (no database, a broken server),
     the agent works on with its own tools and says the field data are unavailable: it does not crash."""
     try:
-        return MCPTools(user, timeout=cfg["tool_timeout"], version=cfg["mcp_tools"]), None
+        return await MCPTools.start(user, timeout=cfg["tool_timeout"], version=cfg["mcp_tools"]), None
     except Exception as e:                # noqa: BLE001 - any failure of the start
         print(f"MCP server of the field data did not start: {type(e).__name__}: {e}", file=sys.stderr)
         return None, type(e).__name__
@@ -93,12 +96,18 @@ def tool_specs(descriptions: dict, names: list[str], args: dict = ARGS) -> list[
 class Agent:
     def __init__(self, user: str = "analyst", faults=None, autonomy: str = "confirm", eval_mode: bool = False,
                  cfg: dict | None = None, llm=None, outbox: Outbox | None = None, disable: set[str] = frozenset(),
-                 mcp: "MCPTools | bool | None" = None, memory: MemoryStore | None = None):
+                 mcp: "MCPTools | bool | None" = None, memory: MemoryStore | None = None,
+                 mcp_error: str | None = None, http=None, shared: dict | None = None, search_queue=None):
+        """mcp: a started MCPTools, or False (without the server). The server is started by `await Agent.open()`.
+        http: the HTTP client of the process; shared / search_queue: the retriever and the queue of the searches,
+        one for the agents of every user of a server (one reranker in memory, one search at a time on the CPU)."""
+        if mcp is None:
+            raise TypeError("Agent(mcp=None): start the MCP server with `await Agent.open(...)`, or pass mcp=False")
         self.cfg = cfg or load_settings(eval_mode)
         self.user = user
         self.faults = parse_faults(faults)
         local = [n for n in FUNCS if n not in disable and not (autonomy == "read_only" and n in SIDE_EFFECTS)]
-        self.mcp, self.mcp_error = (None, None) if mcp is False else (mcp, None) if mcp else start_mcp(user, self.cfg)
+        self.mcp, self.mcp_error = (None, mcp_error) if mcp is False else (mcp, None)
         remote = [n for n in (self.mcp.names if self.mcp else []) if n not in disable]
         self.names = local + remote
         fns = {**{n: FUNCS[n] for n in local}, **{n: self.mcp.func(n) for n in remote}}
@@ -110,10 +119,22 @@ class Agent:
                                   (MCP_DOWN.format(error=self.mcp_error) if self.mcp_error else ""))
         self.llm = llm or LLM(self.cfg["model_cfg"])
         self.memory = memory or MemoryStore()
-        self.ctx = ToolContext(user=user, settings=self.cfg, outbox=outbox or Outbox(), memory=self.memory)
+        self.ctx = ToolContext(user=user, settings=self.cfg, outbox=outbox or Outbox(), memory=self.memory, http=http,
+                               **({"shared": shared} if shared is not None else {}),
+                               **({"search_queue": search_queue} if search_queue is not None else {}))
         self.ctx.cache["mcp"] = {n: s for n, s in (self.mcp.output_schemas() if self.mcp else {}).items() if n in remote}
         self.limits = {k: self.cfg[k] for k in ("max_steps", "max_tool_calls", "max_tokens", "max_usd",
                                                 "max_seconds", "max_repeats")}
+
+    @classmethod
+    async def open(cls, user: str = "analyst", cfg: dict | None = None, eval_mode: bool = False,
+                   mcp: "MCPTools | bool | None" = None, **kw) -> "Agent":
+        """The agent with the MCP server of its user started (mcp=None), or with the one given / without it."""
+        cfg = cfg or load_settings(eval_mode)
+        error = None
+        if mcp is None:
+            mcp, error = await start_mcp(user, cfg)
+        return cls(user=user, cfg=cfg, mcp=mcp or False, mcp_error=error, **kw)
 
     def session(self, confirm=lambda name, args: False) -> "Session":
         return Session(self, confirm)
@@ -140,10 +161,10 @@ class Agent:
     def forget(self) -> None:
         self.memory.forget(self.user)
 
-    def close(self) -> None:
+    async def aclose(self) -> None:
         """Stops the MCP server of this agent."""
         if self.mcp:
-            self.mcp.close()
+            await self.mcp.aclose()
             self.mcp = None
 
 
@@ -154,17 +175,21 @@ class Session:
         self.history: list[dict] = []
         self.calls: list[dict] = []            # the tool calls of the earlier questions of this session
 
-    def ask(self, question: str) -> dict:
+    async def ask(self, question: str, on_event=None, llm=None) -> dict:
+        """llm: the client of the model for this question (the API passes the one of its dependency), else the
+        agent's own."""
         a = self.agent
-        a.ctx.cache["session_calls"] = self.calls
-        a.ctx.cache["user_text"] = " ".join([m["content"] for m in self.history if m["role"] == "user"] + [question])
+        ctx = a.ctx.for_request()               # this question only: what the user said, what the tools found
+        ctx.cache["session_calls"] = self.calls
+        ctx.cache["user_text"] = " ".join([m["content"] for m in self.history if m["role"] == "user"] + [question])
         history, dropped = trim_history(self.history, a.cfg.get("history_tokens"))
         system = a.system_for_question()
-        trace = run_turn(a.llm, question, system=system, history=history, specs=a.specs, funcs=a.funcs,
-                         ctx=a.ctx, confirm=self.confirm, limits=a.limits, max_tokens=a.cfg["answer_max_tokens"],
-                         partial_max_tokens=a.cfg["partial_max_tokens"],
-                         partial_reserve=a.cfg["partial_reserve_seconds"],
-                         session_sources=[c["result"] for c in self.calls if c["status"] == "ok"])
+        trace = await run_turn(llm or a.llm, question, system=system, history=history, specs=a.specs, funcs=a.funcs,
+                               ctx=ctx, confirm=self.confirm, limits=a.limits, max_tokens=a.cfg["answer_max_tokens"],
+                               partial_max_tokens=a.cfg["partial_max_tokens"],
+                               partial_reserve=a.cfg["partial_reserve_seconds"],
+                               session_sources=[c["result"] for c in self.calls if c["status"] == "ok"],
+                               on_event=on_event)
         trace["history_dropped"] = dropped
         trace["memory_block"] = system[len(a.system):].strip()     # what the memory added to this question
         self.calls += trace["tool_calls"]

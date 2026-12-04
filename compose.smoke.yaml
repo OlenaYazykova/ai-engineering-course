@@ -1,0 +1,11 @@
+# CI only (job `docker` of .github/workflows/evals.yml): the same image and Redis, the model replaced by a fake
+# (AGRO_FAKE_LLM=1: no key, no cost, no index, no models), nothing mounted from the runner.
+#   docker compose -f compose.yaml -f compose.smoke.yaml up -d --build --wait && python -m agro.api.smoke
+services:
+  api:
+    environment:
+      AGRO_FAKE_LLM: "1"
+      API_KEYS: smoke-key-1:analyst,smoke-key-2:agronomist_k5
+    volumes: !reset []
+    healthcheck:
+      start_period: 2m

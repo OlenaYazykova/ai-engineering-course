@@ -1,0 +1,20 @@
+# Only what the service needs goes into the image (see Dockerfile); secrets never.
+.git
+.github
+.env
+.env.*
+!.env.example
+.cache
+.models
+.venv
+venv
+**/__pycache__
+**/*.pyc
+.pytest_cache
+*.ipynb
+*.zip
+data/raw
+data/ocr
+evals
+reports
+tests

@@ -154,3 +154,16 @@ history_tokens = 3000    # short-term memory: earlier questions and answers of a
 [agent.eval]
 # The task runs (make agent-evals): shorter waits after a simulated failure.
 backoff = 0.2
+
+
+# ---------------------------------------------------------------- stage 4: the API (homework 4)
+[api]
+# agro/api/ (FastAPI): the API keys and the address of Redis are in .env (API_KEYS, REDIS_URL), never here.
+rate_per_minute = 10        # requests per API key per minute (fixed window in Redis); a cached answer counts too
+budget_usd_per_day = 0.50   # $ of the model per API key per day (UTC); a cached answer costs nothing
+cache_ttl_seconds = 3600    # an answer in the cache of Redis
+session_ttl_seconds = 86400 # the history of a conversation (session_id)
+job_ttl_seconds = 86400     # the state of a batch job
+batch_max = 10              # questions in one batch job: at most the limit of a minute (more is 422)
+question_max_chars = 2000   # a longer question: 422, the model is not called
+search_slots = 1            # searches at once (the reranker on CPU); the rest wait in the queue

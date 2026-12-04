@@ -1,15 +1,40 @@
-"""The commands of stage 3 (homework 3): ask one question, run the task set, lint it."""
+"""The commands of stage 3 (homework 3): ask one question, run the task set, lint it.
 
+The agent is asynchronous (homework 4): every command runs in one event loop (asyncio.run), with one client of
+the model and one HTTP client for the whole command, and reads the terminal in a thread.
+"""
+
+import asyncio
 import json
+from contextlib import asynccontextmanager
+
+import httpx
 
 from .agent import Agent
+from .llm import LLM
+from .settings import settings as load_settings
 
 
-def ask_person(name: str, args: dict) -> bool:
+async def ask_person(name: str, args: dict) -> bool:
     print(f"\n  The agent wants to run {name}:")
     for k, v in args.items():
         print(f"    {k}: {v}")
-    return input("  Confirm? [y/N] ").strip().lower() in ("y", "yes", "т", "так")
+    answer = await asyncio.to_thread(input, "  Confirm? [y/N] ")
+    return answer.strip().lower() in ("y", "yes", "т", "так")
+
+
+@asynccontextmanager
+async def opened_agent(user: str, faults: str | None = None):
+    """The agent of a command: its MCP server, one client of the model and one HTTP client; closed at the end."""
+    cfg = load_settings()
+    llm = LLM(cfg["model_cfg"])
+    async with httpx.AsyncClient() as http:
+        agent = await Agent.open(user=user, faults=faults, cfg=cfg, llm=llm, http=http)
+        try:
+            yield agent
+        finally:
+            await agent.aclose()
+            await llm.aclose()
 
 
 def show(trace: dict) -> None:
@@ -25,11 +50,11 @@ def show(trace: dict) -> None:
 
 
 def ask(question: str, user: str = "analyst", faults: str | None = None, as_json: bool = False) -> dict:
-    agent = Agent(user=user, faults=faults)
-    try:
-        trace = agent.session(ask_person).ask(question)
-    finally:
-        agent.close()
+    async def run() -> dict:
+        async with opened_agent(user, faults) as agent:
+            return await agent.session(ask_person).ask(question)
+
+    trace = asyncio.run(run())
     if as_json:
         print(json.dumps({k: v for k, v in trace.items() if k != "messages"}, ensure_ascii=False, indent=1))
     else:
@@ -47,13 +72,16 @@ CHAT_HELP = ("  /down <коментар>  погана відповідь: ко�
 
 def chat(user: str = "analyst", faults: str | None = None) -> None:
     """A conversation in the terminal: sessions, feedback and long-term memory (step 3)."""
-    agent = Agent(user=user, faults=faults)
-    session = agent.session(ask_person)
-    print(f"Агент для користувача {user}. Команди:\n{CHAT_HELP}")
-    try:
+    asyncio.run(_chat(user, faults))
+
+
+async def _chat(user: str, faults: str | None) -> None:
+    async with opened_agent(user, faults) as agent:
+        session = agent.session(ask_person)
+        print(f"Агент для користувача {user}. Команди:\n{CHAT_HELP}")
         while True:
             try:
-                line = input("\n> ").strip()
+                line = (await asyncio.to_thread(input, "\n> ")).strip()
             except EOFError:
                 break
             if not line:
@@ -76,9 +104,7 @@ def chat(user: str = "analyst", faults: str | None = None) -> None:
             elif command.startswith("/"):
                 print(CHAT_HELP)
             else:
-                show(session.ask(line))
-    finally:
-        agent.close()
+                show(await session.ask(line))
 
 
 def lint() -> None:

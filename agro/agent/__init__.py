@@ -18,4 +18,6 @@ Modules:
     tasks.py      the task set: the format and its lint
     evals.py      runs the task set, the metrics, the gate
 The prompt and the tool descriptions live in prompts/agent/, versioned like the other prompts.
+Since homework 4 the agent is asynchronous (the API serves many requests at once, agro/api/): the commands of the
+terminal run it with asyncio.run, one client of the model and one HTTP client per command.
 """

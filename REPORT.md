@@ -132,7 +132,7 @@ and required sentences against the results of the tools. Section 2 lists them.
 |---|---|
 | REFLECTION.md: 3–5 episodes, how the generated code was checked | [REFLECTION.md](REFLECTION.md) |
 | the instructions of the coding agent in the repository | [CLAUDE.md](CLAUDE.md) |
-| Python 3.10+, one command | `make run`: the database of the MCP server, lint, the dev set once (~7 min, ~$0.15) |
+| Python 3.10+, one command | `make agent-ci` (homework 3: `make run`; since homework 4 `make run` starts the service): the database of the MCP server, the search index, the dev set once (~7 min, ~$0.15) |
 | the cost of 1000 requests | $3.17–3.22 (Summary) |
 | the MCP server runs locally | the agent starts it itself; alone: `make mcp-server` ([README](README.md#mcp-server-of-the-field-data-step-2)) |
 | keys only in `.env` | `.env.example` in the repository, `.env` in `.gitignore` |
@@ -391,7 +391,7 @@ bulletins of 2021–2023" the agent reads them with the search (AD17, AT17).
 ## Reproduce
 
 ```bash
-make run                                             # one command: database, lint, the search index, the dev set once
+make agent-ci                                        # one command: database, the search index, the dev set once with the gate
                                                      # ~7 min; the first run on a fresh clone also downloads the models and builds the search index (longer)
 make test                                            # the unit tests, no model calls
 make agent-evals SPLIT=dev REPEATS=3 TAG=v6          # about 25 min, about $0.45

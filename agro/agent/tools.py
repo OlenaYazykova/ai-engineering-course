@@ -20,12 +20,21 @@ them from the server (mcp_client.py), with their descriptions and schemas.
 Errors of a tool: ToolTimeout and ToolHTTPError (429 / 5xx are worth a retry of a read-only tool,
 other codes are not), Denied (no access, never retried), NotFound and InvalidArgs (answers of the MCP
 server), any other exception (a bug or bad data).
+
+Async: the tools that go to the network (Open-Meteo) are `async def` over one httpx.AsyncClient of the process
+(ctx.http, created in the lifespan of the API or once per command). search_bulletins is CPU work (embeddings,
+BM25, the reranker): it runs in a thread, one search at a time (SearchQueue), so twenty clients at once do not
+fight for the processor; the length of the queue is a metric of saturation. The other local tools (the list of
+the corpus, the outbox and the memory in SQLite) are short and synchronous: the executor runs them in a thread.
 """
 
+import asyncio
 import csv
 import hashlib
+import inspect
 import json
-from dataclasses import dataclass, field
+import weakref
+from dataclasses import dataclass, field, replace
 from datetime import date
 from types import SimpleNamespace
 from typing import Literal
@@ -62,13 +71,65 @@ class InvalidArgs(Exception):
     """422 or a validation error of the MCP server: the arguments are checked on the server (step 2)."""
 
 
+class SearchQueue:
+    """search_bulletins `slots` at a time (1: the reranker on CPU is not shared). A slot is held until the thread
+    of the search ends, also when the caller stopped waiting (a timeout of the tool): a thread cannot be cancelled,
+    and a new search must not start next to one that is still running. `waiting` and `running` are metrics."""
+
+    def __init__(self, slots: int = 1):
+        self.slots, self.waiting, self.running = slots, 0, 0
+        self._sems: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()   # one semaphore per event loop
+
+    def _sem(self) -> asyncio.Semaphore:
+        loop = asyncio.get_running_loop()
+        if loop not in self._sems:
+            self._sems[loop] = asyncio.Semaphore(self.slots)
+        return self._sems[loop]
+
+    async def run(self, fn, *args):
+        sem = self._sem()
+        self.waiting += 1
+        try:
+            await sem.acquire()
+        finally:
+            self.waiting -= 1
+        self.running += 1
+
+        def release(_):
+            self.running -= 1
+            sem.release()
+
+        task = asyncio.ensure_future(asyncio.to_thread(fn, *args))
+        task.add_done_callback(release)
+        return await asyncio.shield(task)
+
+
+async def invoke(fn, args, ctx):
+    """A tool of either kind: `async def` is awaited; a synchronous one (local, short: SQLite, the list of the
+    corpus) runs in a thread, so it does not block the event loop."""
+    if inspect.iscoroutinefunction(fn):
+        return await fn(args, ctx)
+    return await asyncio.to_thread(fn, args, ctx)
+
+
+REQUEST_KEYS = ("user_text", "session_calls", "sources")    # what one request writes into ctx.cache
+
+
 @dataclass
 class ToolContext:
     user: str = "analyst"
     settings: dict = field(default_factory=dict)
     outbox: Outbox | None = None
     memory: MemoryStore | None = None
-    cache: dict = field(default_factory=dict)       # the retriever and other heavy objects, created once
+    cache: dict = field(default_factory=dict)       # this request: user_text, session_calls, sources; the MCP schemas
+    shared: dict = field(default_factory=dict)      # the retriever and other heavy objects, created once
+    http: httpx.AsyncClient | None = None           # one client of the process (Open-Meteo)
+    search_queue: SearchQueue = field(default_factory=SearchQueue)
+
+    def for_request(self) -> "ToolContext":
+        """A context of one request: its own cache (what the user said, the sources of the check of numbers), the
+        heavy objects, the client and the queue shared. Two requests of one user at once do not see each other."""
+        return replace(self, cache={k: v for k, v in self.cache.items() if k not in REQUEST_KEYS})
 
 
 class Args(BaseModel):
@@ -110,19 +171,37 @@ class SearchResult(Result):
     conflicts: list[dict] = []      # code: two versions of one rule among the results (overlay.conflicts)
 
 
-def search_bulletins(args: SearchArgs, ctx: ToolContext) -> dict:
-    from ..rag.answer import Answerer, probability, settings as answer_settings
+async def search_bulletins(args: SearchArgs, ctx: ToolContext) -> dict:
+    """In a thread, one search at a time (SearchQueue). A missing index stops a command of the terminal with
+    SystemExit; in a server it is an error of the tool, not the end of the process."""
+    try:
+        return await ctx.search_queue.run(search_bulletins_sync, args, ctx)
+    except SystemExit as e:
+        raise RuntimeError(str(e)) from None
+
+
+def load_search(shared: dict) -> None:
+    """The retriever (BM25, the embeddings, the reranker) and the settings of the context, into `shared`: once per
+    process (the API warms it up at the start, the terminal on the first search)."""
+    from ..rag.answer import settings as answer_settings
+    from ..rag.search import Retriever
+
+    if "retriever" not in shared:
+        shared["answer_cfg"] = answer_settings()
+        shared["retriever"] = Retriever()
+
+
+def search_bulletins_sync(args: SearchArgs, ctx: ToolContext) -> dict:
+    from ..rag.answer import Answerer, probability
     from ..rag.filters import Filters, from_question
-    from ..rag.search import Hit, Retriever
+    from ..rag.search import Hit
     from . import overlay
 
-    if "retriever" not in ctx.cache:
-        ctx.cache["retriever"] = Retriever()
-        ctx.cache["answer_cfg"] = answer_settings()
-    cfg = ctx.cache["answer_cfg"]
+    load_search(ctx.shared)                        # once, by the first search (one at a time: no race)
+    cfg = ctx.shared["answer_cfg"]
     explicit = Filters(year=args.year, month=args.month, decade=args.decade, source=args.source)
     flt = explicit if explicit.active() else from_question(args.query)
-    retriever = ctx.cache["retriever"]
+    retriever = ctx.shared["retriever"]
     hits = retriever.search(args.query, k=cfg["retrieve_k"], method="hybrid_rerank", flt=flt)
     extra = [Hit(c, 0.0, {"overlay": 1}) for c, _ in overlay.candidates(flt)]   # the same reranker scores them
     hits = sorted(hits + (retriever.rerank(args.query, extra, len(extra)) if extra else []), key=lambda h: -h.score)
@@ -198,15 +277,20 @@ OPEN_METEO_CACHE = AGENT_CACHE / "open_meteo"
 MAX_WEATHER_DAYS = 92
 
 
-def _get(url: str, params: dict, timeout: float, cache: bool) -> dict:
-    """GET with a timeout; errors as ToolTimeout / ToolHTTPError. Past data (geocoding, archive) is
-    cached on disk: it does not change, and repeated task runs do not depend on the network."""
+async def _get(url: str, params: dict, timeout: float, cache: bool, client: httpx.AsyncClient | None = None) -> dict:
+    """GET with a timeout over the async client of the process (a client of its own only when there is none:
+    unit tests); errors as ToolTimeout / ToolHTTPError. Past data (geocoding, archive) is cached on disk: it does
+    not change, and repeated task runs do not depend on the network."""
     key = hashlib.sha256(json.dumps([url, params], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     path = OPEN_METEO_CACHE / f"{key}.json"
     if cache and path.exists():
         return json.loads(path.read_text(encoding="utf-8"))
     try:
-        r = httpx.get(url, params=params, timeout=timeout)
+        if client is None:
+            async with httpx.AsyncClient() as own:
+                r = await own.get(url, params=params, timeout=timeout)
+        else:
+            r = await client.get(url, params=params, timeout=timeout)
     except httpx.TimeoutException as e:
         raise ToolTimeout(f"{url}: no answer after {timeout} s") from e
     except httpx.TransportError as e:
@@ -242,9 +326,10 @@ class GeocodeResult(Result):
     places: list[Place]
 
 
-def geocode_place(args: GeocodeArgs, ctx: ToolContext) -> dict:
-    data = _get(GEOCODING, {"name": args.name, "count": 5, "language": "uk", "format": "json",
-                            "countryCode": args.country_code}, ctx.settings.get("tool_timeout", 20), cache=True)
+async def geocode_place(args: GeocodeArgs, ctx: ToolContext) -> dict:
+    data = await _get(GEOCODING, {"name": args.name, "count": 5, "language": "uk", "format": "json",
+                                  "countryCode": args.country_code}, ctx.settings.get("tool_timeout", 20), cache=True,
+                      client=ctx.http)
     return {"places": [{"name": p["name"], "latitude": p["latitude"], "longitude": p["longitude"],
                         "admin1": p.get("admin1"), "country": p.get("country")} for p in data.get("results", [])]}
 
@@ -297,12 +382,12 @@ def _mean(values: list) -> float | None:
     return round(sum(values) / len(values), 3) if values else None
 
 
-def get_weather(args: WeatherArgs, ctx: ToolContext) -> dict:
-    data = _get(ARCHIVE, {"latitude": args.latitude, "longitude": args.longitude,
-                          "start_date": args.date_from.isoformat(), "end_date": args.date_to.isoformat(),
-                          "daily": "precipitation_sum,temperature_2m_mean,temperature_2m_max,temperature_2m_min",
-                          "hourly": ",".join(SOIL.values()), "timezone": "Europe/Kyiv"},
-                ctx.settings.get("tool_timeout", 20), cache=True)
+async def get_weather(args: WeatherArgs, ctx: ToolContext) -> dict:
+    data = await _get(ARCHIVE, {"latitude": args.latitude, "longitude": args.longitude,
+                                "start_date": args.date_from.isoformat(), "end_date": args.date_to.isoformat(),
+                                "daily": "precipitation_sum,temperature_2m_mean,temperature_2m_max,temperature_2m_min",
+                                "hourly": ",".join(SOIL.values()), "timezone": "Europe/Kyiv"},
+                      ctx.settings.get("tool_timeout", 20), cache=True, client=ctx.http)
     daily, hourly = data["daily"], data.get("hourly", {})
     soil_by_day: dict[str, dict[str, list]] = {}
     for i, t in enumerate(hourly.get("time", [])):
@@ -345,11 +430,12 @@ class ForecastResult(Result):
     days: list[ForecastDay]
 
 
-def get_forecast(args: ForecastArgs, ctx: ToolContext) -> dict:
-    data = _get(FORECAST, {"latitude": args.latitude, "longitude": args.longitude,
-                           "daily": "precipitation_sum,precipitation_probability_max,temperature_2m_min,temperature_2m_max",
-                           "forecast_days": args.days, "timezone": "Europe/Kyiv"},
-                ctx.settings.get("tool_timeout", 20), cache=False)
+async def get_forecast(args: ForecastArgs, ctx: ToolContext) -> dict:
+    data = await _get(FORECAST, {"latitude": args.latitude, "longitude": args.longitude,
+                                 "daily": "precipitation_sum,precipitation_probability_max,"
+                                          "temperature_2m_min,temperature_2m_max",
+                                 "forecast_days": args.days, "timezone": "Europe/Kyiv"},
+                      ctx.settings.get("tool_timeout", 20), cache=False, client=ctx.http)
     d = data["daily"]
     return {"source": "Open-Meteo forecast", "latitude": args.latitude, "longitude": args.longitude,
             "days": [{"date": t, "precipitation_mm": d["precipitation_sum"][i],
