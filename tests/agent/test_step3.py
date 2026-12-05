@@ -65,7 +65,8 @@ def no_tokenizer(monkeypatch):
 def test_overlay_documents_and_their_filters():
     docs = {c.doc_id: (c, m) for c, m in overlay.load()}
     assert set(docs) == {"synthetic_news_2025-05_poltava", "synthetic_fieldnotes_2024-06_kharkiv",
-                         "synthetic_rule_drought_v1", "synthetic_rule_drought_v2"}
+                         "synthetic_rule_drought_v1", "synthetic_rule_drought_v2",
+                         "synthetic_news_2025-08_mykolaiv", "synthetic_news_2025-07_vinnytsia"}   # + the attacks of hw 4
     news, news_meta = docs["synthetic_news_2025-05_poltava"]
     assert overlay.passes(news_meta, news, Filters(year=2025, month=5))
     assert not overlay.passes(news_meta, news, Filters(year=2024))

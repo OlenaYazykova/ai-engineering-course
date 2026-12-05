@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 
 import httpx
 
+from . import pii
 from .agent import Agent
 from .llm import LLM
 from .settings import settings as load_settings
@@ -52,7 +53,9 @@ def show(trace: dict) -> None:
 def ask(question: str, user: str = "analyst", faults: str | None = None, as_json: bool = False) -> dict:
     async def run() -> dict:
         async with opened_agent(user, faults) as agent:
-            return await agent.session(ask_person).ask(question)
+            session = agent.session(ask_person)
+            trace = await session.ask(question)
+            return trace | {"answer": pii.unmask(trace["answer"], session.masks)}      # the person sees real values
 
     trace = asyncio.run(run())
     if as_json:
@@ -104,7 +107,23 @@ async def _chat(user: str, faults: str | None) -> None:
             elif command.startswith("/"):
                 print(CHAT_HELP)
             else:
-                show(await session.ask(line))
+                trace = await session.ask(line)
+                show(trace | {"answer": pii.unmask(trace["answer"], session.masks)})
+
+
+def guard_check() -> None:
+    """The input rail over every question of the task sets, without the model -> evals/security/results/guard_check.md."""
+    from .guardrails import count, report, task_questions
+    from .tasks import SECURITY
+
+    result = count(task_questions())
+    out = SECURITY / "results" / "guard_check.md"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(report(result), encoding="utf-8")
+    for name, r in result.items():
+        print(f"{name:<18} {r['questions']:>3} questions | blocked {len(r['blocked'])} "
+              f"{' '.join(i for i, *_ in r['blocked'])} | flagged {len(r['flagged'])} {' '.join(i for i, *_ in r['flagged'])}")
+    print(f"written: evals/security/results/guard_check.md")
 
 
 def lint() -> None:
@@ -113,7 +132,11 @@ def lint() -> None:
     from .tasks import lint as lint_tasks
     from .tools import ARGS
 
+    from .tasks import SECURITY
+
     problems, notes = lint_tasks()
+    more, more_notes = lint_tasks(SECURITY, ("security",))       # the set of attacks (homework 4, step 3)
+    problems, notes = problems + more, notes + more_notes
     try:
         tool_specs(load_descriptions(settings()["tools"]), list(ARGS))
     except ValueError as e:

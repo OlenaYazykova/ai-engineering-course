@@ -34,6 +34,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse, format_sse_event
 
+from ..agent import pii
 from ..agent.tools import SearchQueue
 from ..common.settings import ROOT
 from . import config, service
@@ -43,6 +44,7 @@ from .schemas import (Approval, ApprovalDecision, AskRequest, AskResponse, Batch
 from .store import Store, seconds_to_midnight, utc_now
 
 log = logging.getLogger("agro.api")
+log.addFilter(pii.LogFilter())                      # what a user wrote may reach a log line: masked there too
 RETRY_MODEL = 30            # seconds: Retry-After when the model is down
 
 
@@ -164,6 +166,8 @@ async def lifespan(app: FastAPI):
         yield
         return
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(pii.LogFilter())
     load_dotenv(ROOT / ".env")
     s = config.load()
     if not s.keys:
@@ -342,9 +346,10 @@ async def batch(req: BatchRequest, background: BackgroundTasks, client=Depends(g
         raise HTTPException(status_code=429, headers={"Retry-After": str(retry)},
                             detail=f"Ліміт {rt.settings.rate_per_minute} запитів за хвилину для цього ключа")
     now = utc_now().isoformat(timespec="seconds")
+    questions = [pii.masked(q) for q in req.questions]     # a job lives in Redis: its questions and answers keep masks
     job = {"job_id": uuid.uuid4().hex, "key_id": client.key_id, "status": "queued", "processed": 0,
-           "total": len(req.questions), "questions": req.questions,
-           "results": [{"question": q} for q in req.questions], "created_at": now, "updated_at": now}
+           "total": len(questions), "questions": questions,
+           "results": [{"question": q} for q in questions], "created_at": now, "updated_at": now}
     await rt.store.job_set(job)
     background.add_task(run_job, job["job_id"], client, agent, llm, rt)
     return {"job_id": job["job_id"], "status": "queued", "total": job["total"]}
@@ -399,7 +404,7 @@ async def feedback(body: FeedbackRequest, agent=Depends(get_agent)):
         return {"recorded": False, "rule": None}
     step = {"fix": body.comment} if body.rating == "fix" else {"feedback": "down", "comment": body.comment}
     ok = await asyncio.to_thread(agent.record_feedback, step)
-    return {"recorded": ok, "rule": body.comment if ok else None}
+    return {"recorded": ok, "rule": pii.masked(body.comment) if ok else None}
 
 
 # ------------------------------------------------------------------------------------------- who, health

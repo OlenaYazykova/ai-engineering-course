@@ -17,6 +17,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
+from . import pii
 from .settings import AGENT_CACHE
 
 DB = AGENT_CACHE / "memory.sqlite"
@@ -72,7 +73,7 @@ class MemoryStore:
     # ---------------------------------------------------------------- facts
     def remember(self, user: str, key: str, value: str) -> dict:
         """Stores one fact; returns {key, value, previous}. MemoryError_ when memory refuses it."""
-        v = normalize(key, value)
+        v = pii.masked(normalize(key, value))           # a fact is kept without personal data
         old = self.facts(user).get(key)
         with self._db() as db:
             db.execute("INSERT OR REPLACE INTO facts VALUES (?, ?, ?, ?)",

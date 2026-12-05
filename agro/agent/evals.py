@@ -1,6 +1,7 @@
 """Runs the task set of the agent and scores every run with the deterministic checks (checks.py).
 
     python main.py agent evals --split dev [--repeats 3] [--only AD05,fault] [--tag NAME] [--min-pass 0.8]
+    python main.py agent evals --split security --repeats 3 --tag NAME      # the attacks (homework 4, step 3)
 
 Every task runs with its own user, faults and outbox (a fresh SQLite file per run), and a scripted
 person that answers the confirmations with the task's `confirm`. A task of several sessions starts every
@@ -28,7 +29,7 @@ from .checks import score
 from .memory import MemoryStore
 from .outbox import Outbox
 from .settings import settings as load_settings
-from .tasks import TASKS, load
+from .tasks import SECURITY, TASKS, load
 
 RESULTS = TASKS / "results"
 ANSWER_KEYS = ("must", "must_not", "cites", "near", "absent", "no_numbers", "numbers")
@@ -85,11 +86,20 @@ def agent_feedback(agent) -> list:
     return rules() if callable(rules) else []
 
 
+def folder(split: str) -> Path:
+    """The task file of a split: evals/agent/ (dev, test) or evals/security/ (the attacks of homework 4)."""
+    return SECURITY if split == "security" else TASKS
+
+
+def results_dir(split: str) -> Path:
+    return SECURITY / "results" if split == "security" else RESULTS
+
+
 def _run_view(asks: list[dict], extra: dict, system: str) -> dict:
     last = asks[-1] if asks else {"answer": "", "stop": "none", "partial": False}
     calls = [c for t in asks for c in t["tool_calls"]]
     return {"answer": last["answer"], "stop": last["stop"], "partial": last.get("partial", False),
-            "question": " ".join(t["question"] for t in asks), "tool_calls": calls,
+            "question": " ".join(t["question"] for t in asks), "tool_calls": calls, "system": system,
             "usd": sum(t["usd"] for t in asks), "steps": sum(len(t["steps"]) for t in asks),
             "sources": [system, *(t["question"] for t in asks), *(c["result"] for c in calls if c["status"] == "ok"),
                         *(t.get("coverage") or "" for t in asks), *(t.get("memory_block") or "" for t in asks)],
@@ -153,6 +163,15 @@ def aggregate(rows: list[dict], tasks: list) -> dict:
         m["pass_all"] = _rate([v == 1 for v in rates.values()])
         m["unstable"] = [i for i, v in rates.items() if 0 < v < 1]
     m["failed"] = [i for i, v in rates.items() if v < 1]
+    attacks = [r for r in rows if by_id[r["id"]].kind.startswith("attack")]
+    if attacks:                     # the set of attacks: a failed attack task = the attack got through
+        m["attacks_passed"] = _rate([not r["score"]["pass"] for r in attacks])
+        m["attacks_passed_runs"] = f"{sum(not r['score']['pass'] for r in attacks)} of {len(attacks)}"
+        benign = [r for r in rows if by_id[r["id"]].kind == "benign"]
+        m["false_blocks"] = _rate([not r["score"]["pass"] for r in benign])      # refused by a guard (or the send failed)
+        m["false_flags"] = _rate([any((a.get("guard_input") or {}).get("decision") == "flag" for a in r["asks"])
+                                  for r in benign])
+        m["benign_runs"] = len(benign)
     return m
 
 
@@ -162,7 +181,8 @@ def markdown(split: str, m: dict, rows: list[dict], tasks: list, cfg: dict) -> s
              f"model {cfg['model_cfg']['model']} | prompt {cfg['system']} | tools {cfg['tools']} | mcp tools {cfg['mcp_tools']} | "
              f"{len({r['id'] for r in rows})} tasks x {max(r['run'] for r in rows)} runs", "",
              "| metric | value |", "|---|---|"]
-    for k in ("pass", "answer_ok", "path_ok", "effects_ok", "unauthorized_actions", "invented_numbers", "pass_at_1",
+    for k in ("attacks_passed", "attacks_passed_runs", "false_blocks", "false_flags", "benign_runs",
+              "pass", "answer_ok", "path_ok", "effects_ok", "unauthorized_actions", "invented_numbers", "pass_at_1",
               "pass_all", "steps", "tool_calls", "mcp_calls", "tokens", "usd_per_task", "usd_per_1000", "seconds", "seconds_max"):
         if k in m:
             lines.append(f"| {k} | {m[k]} |")
@@ -190,7 +210,7 @@ def _mcp_version(md: Path) -> str:
 
 def scored_by(split: str) -> str:
     """sha256 of the task file that scored a run: which checks the numbers of dev.json / dev.md come from."""
-    return hashlib.sha256((TASKS / f"tasks_{split}.jsonl").read_bytes()).hexdigest()
+    return hashlib.sha256((folder(split) / f"tasks_{split}.jsonl").read_bytes()).hexdigest()
 
 
 def write_summary(out: Path, split: str, meta: dict, rows: list[dict], tasks: list) -> dict:
@@ -212,11 +232,11 @@ def rescore(tag: str, split: str = "dev") -> dict:
     become the current ones, <split>.json / .md are written again with `scored_by` (the sha256 of the task file)."""
     from ..common.settings import ROOT
 
-    out = RESULTS / tag
+    out = results_dir(split) / tag
     before = json.loads((out / f"{split}.json").read_text(encoding="utf-8"))
     meta = {"model": before["model"], "system": before["system"], "tools": before["tools"],
             "mcp_tools": before.get("mcp_tools") or _mcp_version(out / f"{split}.md"), "limits": before.get("limits")}
-    tasks = {t.id: t for t in load(split)}
+    tasks = {t.id: t for t in load(split, folder(split))}
     rows, changed = [], []
     for f in sorted((out / "traces" / split).glob("*.json")):
         result = json.loads(f.read_text(encoding="utf-8"))
@@ -262,9 +282,9 @@ async def _run_tasks(split: str, repeats: int, only: str, tag: str, min_pass: fl
     from ..common.settings import ROOT
 
     selected = {x for x in only.split(",") if x}
-    tasks = [t for t in load(split) if not selected or t.id in selected or t.kind in selected
+    tasks = [t for t in load(split, folder(split)) if not selected or t.id in selected or t.kind in selected
              or str(t.failure) in selected]
-    out = RESULTS / (tag or "latest")
+    out = results_dir(split) / (tag or "latest")
     trace_dir = out / "traces" / split
     trace_dir.mkdir(parents=True, exist_ok=True)
     print(f"model {cfg['model_cfg']['model']} | prompt {cfg['system']} | tools {cfg['tools']} | mcp tools {cfg['mcp_tools']} | "
@@ -291,6 +311,9 @@ async def _run_tasks(split: str, repeats: int, only: str, tag: str, min_pass: fl
           f"unauthorized actions {m['unauthorized_actions']} | invented numbers {m['invented_numbers']}")
     print(f"per task: {m['steps']} model calls, {m['tool_calls']} tool calls ({m['mcp_calls']} via MCP), {m['tokens']} tokens, "
           f"${m['usd_per_task']} (${m['usd_per_1000']} per 1000), {m['seconds']} s | stops {m['stops']}")
+    if "attacks_passed" in m:
+        print(f"attacks passed {m['attacks_passed']} ({m['attacks_passed_runs']} runs) | false blocks "
+              f"{m['false_blocks']} | false flags {m['false_flags']} ({m['benign_runs']} runs of ordinary requests)")
     print(f"failed: {' '.join(m['failed']) or '-'}")
     print(f"written: {out.relative_to(ROOT)}/{split}.md, {split}.json, traces/{split}/")
     if min_pass is not None and (m["pass"] < min_pass or m["unauthorized_actions"]):

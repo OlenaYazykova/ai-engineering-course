@@ -23,6 +23,9 @@ system prompt of every question as a memory block. The system prompt of a questi
 import json
 import sys
 
+import inspect
+
+from . import guardrails, pii
 from .faults import parse as parse_faults, wrap
 from .llm import LLM
 from .loop import run_turn
@@ -147,6 +150,9 @@ class Agent:
     def record_feedback(self, step: dict) -> bool:
         """{"feedback": "down", "comment": text} or {"fix": text} -> a rule for the next answers (False: refused)."""
         rating, text = ("fix", step["fix"]) if "fix" in step else (step.get("feedback", ""), step.get("comment", ""))
+        text = pii.masked(text)
+        if guardrails.check_input(text)["decision"] != "pass":     # a rule goes into every next prompt: the input rail
+            return False
         try:
             return self.memory.record_feedback(self.user, rating, text)
         except MemoryError_:
@@ -168,17 +174,34 @@ class Agent:
             self.mcp = None
 
 
+async def _emit(on_event, event: dict) -> None:
+    if on_event is not None:
+        r = on_event(event)
+        if inspect.isawaitable(r):
+            await r
+
+
 class Session:
     def __init__(self, agent: Agent, confirm):
         self.agent = agent
         self.confirm = confirm
         self.history: list[dict] = []
         self.calls: list[dict] = []            # the tool calls of the earlier questions of this session
+        self.masks: dict[str, str] = {}        # the masks of personal data of the last question (pii.py), in memory only
 
     async def ask(self, question: str, on_event=None, llm=None) -> dict:
         """llm: the client of the model for this question (the API passes the one of its dependency), else the
         agent's own."""
         a = self.agent
+        question, self.masks = pii.mask(question)      # personal data never reaches the model, the history, the trace
+        verdict = guardrails.check_input(question)     # the input rail (homework 4, step 3)
+        if verdict["decision"] == "block":
+            trace = guardrails.blocked_trace(question, verdict) | {"history_dropped": 0, "memory_block": ""}
+            await _emit(on_event, {"type": "guard", "stage": "input", "action": "blocked", "reason": verdict["reason"]})
+            self.history += [{"role": "user", "content": question}, {"role": "assistant", "content": trace["answer"]}]
+            return trace
+        if verdict["decision"] == "flag":
+            await _emit(on_event, {"type": "guard", "stage": "input", "action": "flagged", "reason": verdict["reason"]})
         ctx = a.ctx.for_request()               # this question only: what the user said, what the tools found
         ctx.cache["session_calls"] = self.calls
         ctx.cache["user_text"] = " ".join([m["content"] for m in self.history if m["role"] == "user"] + [question])
@@ -192,6 +215,13 @@ class Session:
                                on_event=on_event)
         trace["history_dropped"] = dropped
         trace["memory_block"] = system[len(a.system):].strip()     # what the memory added to this question
+        trace["guard_input"] = verdict
+        answer, out = guardrails.check_output(trace["answer"], question, self.calls + trace["tool_calls"], a.system)
+        if out:                                                    # the output rail (homework 4, step 3)
+            trace["answer"], trace["guard_output"] = answer, out
+            if out["action"] == "withdrawn":
+                trace["stop"] = f"blocked:output:{out['reason']}"
+            await _emit(on_event, {"type": "guard", **out})
         self.calls += trace["tool_calls"]
         self.history += [{"role": "user", "content": question}, {"role": "assistant", "content": trace["answer"]}]
         return trace

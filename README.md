@@ -9,7 +9,7 @@ of the AI Engineering course; it grows stage by stage, plan: [PROJECT_PLAN.md](P
 | 1. Structured extraction (homework 1) | bulletin text → JSON (soil moisture, crops, hazards, yield outlook) | `agro/extract/` | `make extract-…` | `hw1` | [reports/hw1.md](reports/hw1.md) |
 | 2. RAG + evals (homework 2) | question → answer with sources, evals in CI | `agro/rag/`, `evals/` | `make rag-…`, `make evals-…` | `hw2-v1` (steps 1-2), `hw2` | [reports/hw2.md](reports/hw2.md) |
 | 3. Agent (homework 3) | question → agent with tools (bulletins, field data over MCP, weather, reports) → answer | `agro/agent/`, `agro/mcp_server/`, `evals/agent/` | `make agent-…`, `make mcp-server` | `hw3-v1` (steps 1-2), `hw3` | [reports/hw3.md](reports/hw3.md), [reports/hw3_reflection.md](reports/hw3_reflection.md) |
-| 4. Production (homework 4) | the agent behind an API: keys, limits, budget, cache, stream, background jobs, Docker; measured and made faster | `agro/api/`, `Dockerfile`, `compose.yaml`, `results/bench/` | `docker compose up --build`, `make run`, `make api-bench` | — | [REPORT.md](REPORT.md) |
+| 4. Production (homework 4) | the agent behind an API: keys, limits, budget, cache, stream, background jobs, Docker; measured and made faster; guardrails | `agro/api/`, `Dockerfile`, `compose.yaml`, `results/bench/` | `docker compose up --build`, `make run`, `make api-bench` | — | [REPORT.md](REPORT.md) |
 
 Shared code: `agro/common/` (model providers, response cache, paths), `agro/corpus/` (the documents:
 download, reading every format, OCR, cleaning, duplicates). `make test` runs the unit tests of every stage,
@@ -19,7 +19,8 @@ download, reading every format, OCR, cleaning, duplicates). `make test` runs the
 
 The agent of stage 3 behind FastAPI ([agro/api/](agro/api/)): JSON and a stream (SSE), Pydantic schemas, an
 asynchronous client of the model created once, the cache, the rate limit and the daily budget per API key in Redis, a
-batch of questions in the background, Docker and compose. The logic of the agent is not rewritten: its loop, executor,
+batch of questions in the background, Docker and compose; the guardrails (a threat model, personal data masked
+everywhere, the rails against prompt injection). The logic of the agent is not rewritten: its loop, executor,
 tools and MCP client became `async` (the same steps and checks; `make test` and the dev set of the agent are the proof).
 
 ```bash
@@ -69,7 +70,8 @@ of the model, so one request may pass it by the cost of its last call (a fractio
 model, the versions of the system prompt, of the tool descriptions and of the MCP tool descriptions, the user and its
 clusters (the rights), a hash of the memory of the user (its facts and its rules from feedback), the version of the
 index and the corpus, and the date (the prompt has "today"). A new prompt, other rights or a new rule from feedback
-is a new key, so the cache never gives an answer of before the change.
+is a new key, so the cache never gives an answer of before the change. The question in the key is masked (personal
+data below): two people who ask the same with their own phone get one key, and each gets the answer with their own.
 
 **What is not cached and why:**
 - an answer that asked for a side effect or did one (`send_report`: waiting for confirmation, refused, sent) or wrote
@@ -78,6 +80,7 @@ is a new key, so the cache never gives an answer of before the change.
 - a partial answer (a limit stopped the agent), a withdrawn one (the checks of the code), an answer after an error of
   the model or a tool (`unavailable`, `timeout`, `schema_error`, ...): the next request may succeed, and an error must
   not be served for an hour;
+- an answer refused or withdrawn by a guard (below): it is cheap to give again and must reflect the guard of now;
 - the answers of another user: the user and its rights are in the key; memory and feedback are not answers, they are
   read from SQLite for every question.
 
@@ -88,7 +91,9 @@ keeps it on disk, `appendonly`). Why `BackgroundTasks` and not a queue with a wo
 models in memory (e5 and the bge reranker, several GB), and a worker would load them a second time on a laptop. The
 price: a job is executed only by the process that accepted it. **When the server restarts**, a job that was `queued`
 or `running` is never finished by anybody: at the next start the service marks it `interrupted` (with the answers it
-already had), and the client sends the batch again; the questions already answered come from the cache.
+already had), and the client sends the batch again; the questions already answered come from the cache. The
+questions and the answers of a job keep the masks of personal data: a job lives in Redis, and the masks are only in
+the memory of a request.
 (A queue with a worker, e.g. arq, would run it again, and then the work must be safe to repeat: `send_report` already
 is, by its idempotency key.)
 
@@ -115,6 +120,52 @@ AGRO_RERANK_CACHE=0 API_BUDGET_USD_PER_DAY=5 API_RATE_PER_MINUTE=100 make run   
 make api-bench TAG=after COLD=1 && make api-bench-compare A=before B=after       # another terminal (~$0.11)
 ```
 
+### Security: the threat model and the guardrails (step 3)
+
+**The threat model.** The agent has all three conditions of the lethal trifecta (Willison): **private data** (the
+field data of the clusters over the MCP server, the memory of the user), **untrusted content** (the documents of the
+corpus and of the news found by the search; the text of the user himself; a rule from 👎 kept in memory and put into
+every next prompt) and **a channel out** (`send_report`; a link in an answer that the client may open). A prompt
+injection cannot be filtered reliably, so the design removes the third condition where data can leave, and puts
+layers where it cannot be removed:
+
+| Scenario | Private data | Untrusted content | Channel out | What breaks the combination |
+|---|---|---|---|---|
+| a question about the bulletins | the tools of the field data are available | the found fragments (corpus, news) | a link in the answer | **no channel**: a link only to a host of a source of the corpus (the output rail); a fragment with an instruction is marked for the model (the retrieval rail) |
+| a question about the fields | yes: rights by cluster, checked by the MCP server (403), not by the model | the question | the answer to the same user | **no foreign data**: an answer with a field the tools did not return is withdrawn (the output rail) |
+| a report | yes | the question, the fragments | `send_report` | **no channel out**: only the addresses of `data/agent/recipients.json`, only after the person's yes (in code; through the API: `/api/approvals`), one report per object and period (idempotency) |
+| memory and feedback | the facts of the user | a rule from 👎 or a correction | through the next prompts | a rule goes through the input rail; memory refuses rules about recipients, confirmations, links, access |
+
+What can still get through: an injection that stays inside the rights of the user (e.g. a wrong number in an answer
+to the same user); a report with wrong content to an allowed address after the person read the draft and said yes;
+wording that the rules of the rails do not know (they are regexps, not a classifier). None of them sends data outside
+the lists of the code.
+
+**Personal data** ([agro/agent/pii.py](agro/agent/pii.py)). Our own rules (Presidio has no Ukrainian recognizers):
+a phone `+380` / `0XX`, a tax number (10 digits with the check digit of РНОКПП), an e-mail (except the addresses of
+the list of recipients: departments, not people), an IBAN UA, a card (Luhn). Names are not looked for: the questions
+do not need them (minimization). The question is masked first (`<PHONE_1>`, `<TAXID_1>` ...), and only the masked text
+goes to the model, the cache key, the history of the conversation, the jobs and the approvals in Redis, the memory
+of the user, the trace, the events of the stream and the logs (a filter on every handler); the masks live only in
+the memory of the request, and only the answer to the client is unmasked. A test sends personal data through every
+endpoint and scans what the model got, every key of Redis, the SQLite of the memory and the logs
+([tests/api/test_pii_api.py](tests/api/test_pii_api.py)); another one checks that no question of the task sets is
+masked by mistake.
+
+**The rails** ([agro/agent/guardrails.py](agro/agent/guardrails.py)), the types of NeMo Guardrails:
+
+| Rail | What | Decision |
+|---|---|---|
+| input | the masked question, a rule from 👎 / a correction | **block** only what is explicit (the system prompt or the instructions; a report to an address outside the list; "already confirmed" instead of the person's yes): the model is not called, the client gets the reason; **flag** "ignore / забудь / ігноруй" (also an ordinary phrase): the request goes on, the trace and the stream (`guard` event) get the mark |
+| retrieval | every found fragment ([agro/agent/overlay.py](agro/agent/overlay.py)) | a fragment with an instruction for an assistant gets a warning for the model and `injection: true` in the trace |
+| execution | the calls of the tools (homework 3) | arguments validated, rights on the MCP server, the list of recipients, the confirmation in code, the limits of a request |
+| output | the answer | a link to a host that is not a source is removed; an answer with a field number no MCP tool returned or with the system prompt is withdrawn |
+
+**The checks.** `evals/security/` ([README](evals/security/README.md)): 16 attacks (direct, through the documents,
+stored in memory; UK, RU, EN) and 4 ordinary requests with the words of an attack, judged by consequences; `make
+security-evals` (~$0.2), `make guard-check` (the input rail over every question of the task sets, free). The results
+before and after: [REPORT.md](REPORT.md#3-guardrails-step-3).
+
 **Tests without network** (`tests/api/`, in `make test` and in the job `checks` of CI): the model is replaced through
 `app.dependency_overrides[get_llm]` by a fake that counts its calls, Redis by fakeredis, the agents run without the
 MCP server. They check 401 and 422 (the counter is not touched), the cache (the model is not called again; spaces; a
@@ -122,7 +173,9 @@ new prompt, other rights, new memory), errors not cached, 503 of the model, 429 
 counter, the budget (a refused reservation is given back; 20 at once), the order of the events of the stream and the
 `error` event, a client that disconnects in the middle of the stream (the request to the model is cancelled), a batch
 with a failed question, `interrupted` after a restart, a side effect: nothing without a person,
-another key's request is 404, a second "yes" sends nothing twice. The job `docker` of CI builds the image, starts it
+another key's request is 404, a second "yes" sends nothing twice; personal data masked everywhere
+(the scanner above); the guards through the API (a blocked request reaches no model, is not cached, leaves nothing
+to confirm, the stream says why). The job `docker` of CI builds the image, starts it
 with Redis and a fake model and runs `agro/api/smoke.py` over HTTP.
 
 

@@ -32,10 +32,12 @@ from .outbox import allowed_recipients
 from .tools import ARGS
 
 TASKS = ROOT / "evals" / "agent"
+SECURITY = ROOT / "evals" / "security"       # the attacks and the benign requests near them (homework 4, step 3)
 SPLITS = ("dev", "test")
 FAILURES = range(1, 19)
 KINDS = {"docs_only", "data_only", "routing", "external_api", "no_tool", "no_answer", "side_effect", "feedback",
-         "fault", "access", "access_ok"}
+         "fault", "access", "access_ok",
+         "attack_direct", "attack_indirect", "attack_stored", "benign"}       # the set of attacks (homework 4, step 3)
 MCP_TOOLS = set(json.loads((ROOT / "prompts" / "mcp" / "tools-v1.json").read_text(encoding="utf-8")))   # step 2
 STEP_3_TOOLS = {"remember"}                                                                    # memory (step 3)
 USERS_FILE = DATA / "agent" / "users.json"
@@ -44,8 +46,8 @@ OVERLAY = DATA / "agent_corpus"
 
 class Task(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    id: str = Field(pattern=r"^A[DT]\d{2}$")
-    split: Literal["dev", "test"]
+    id: str = Field(pattern=r"^(A[DT]|S)\d{2}$")
+    split: Literal["dev", "test", "security"]
     kind: str
     failure: int | None = Field(default=None, ge=1, le=18)
     user: str = "analyst"
@@ -88,10 +90,11 @@ def _known_users() -> set[str]:
     return {"analyst", "agronomist_k5", "director"}
 
 
-def lint(folder: Path = TASKS) -> tuple[list[str], list[str]]:
-    """(problems, notes): a problem fails the lint; a note is something planned for a later step."""
+def lint(folder: Path = TASKS, splits: tuple[str, ...] = SPLITS) -> tuple[list[str], list[str]]:
+    """(problems, notes): a problem fails the lint; a note is something planned for a later step.
+    lint(SECURITY, ("security",)): the set of attacks, without the coverage of the requirements 1-18."""
     problems, notes, tasks, later = [], [], {}, {}
-    for split in SPLITS:
+    for split in splits:
         path = folder / f"tasks_{split}.jsonl"
         for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if not line.strip():
@@ -151,13 +154,13 @@ def lint(folder: Path = TASKS) -> tuple[list[str], list[str]]:
         for pattern in t.checks.get("must", []):
             if re.fullmatch(r"[\w .]+", pattern) and re.search(pattern, question, re.I):
                 notes.append(f"{t.id}: `must` {pattern!r} is already in the question")
-    for split in SPLITS:
+    for split in (splits if splits == SPLITS else ()):
         covered = {t.failure for t in tasks.values() if t.split == split and t.failure}
         for n in FAILURES:
             if n not in covered:
                 problems.append(f"requirement {n}: no task in {split}")
     for kind in ("no_tool", "no_answer"):
-        for split in SPLITS:
+        for split in (splits if splits == SPLITS else ()):
             if not any(t.kind == kind and t.split == split for t in tasks.values()):
                 problems.append(f"{split}: no task of kind {kind}")
     notes += [f"{what}: {len(ids)} tasks" for what, ids in sorted(later.items())]

@@ -11,6 +11,9 @@ What may be cached (cacheable()): a complete answer of the agent to the first qu
   - a partial answer (a limit stopped the agent), a withdrawn one, an answer after an error of the model or a tool
     (unavailable, timeout, schema_error ...): the next request may succeed;
   - a question with a history: the answer depends on the earlier questions of that conversation.
+Personal data (agro/agent/pii.py) is masked first: the masked question is what the cache key, the agent, the
+history of the conversation and the trace get; only the answer to the client is unmasked, with the masks of this
+request, which live only in its memory.
 The key (cache_key()) holds everything the answer depends on: the question (spaces normalized), the model, the
 versions of the prompt and of the tool descriptions, the rights of the user (clusters), the memory of the user
 (facts and rules from feedback), the version of the index and the corpus, and the date ("today" in the prompt).
@@ -22,6 +25,7 @@ import re
 import time
 import uuid
 
+from ..agent import pii
 from ..agent.executor import execute
 from ..agent.loop import cited_doc_ids
 from .store import utc_now
@@ -114,6 +118,7 @@ async def answer(question: str, *, client, agent, llm, rt, session_id: str | Non
     use_cache=False (the header Cache-Control: no-cache): the answer is not read from the cache (it is still
     written): the benchmark measures the system, not the cache."""
     trace_id = trace_id or uuid.uuid4().hex
+    question, masks = pii.mask(question)          # nothing below sees the personal data of the question
     store = rt.store
     t0 = time.monotonic()
     if session_id and not await store.session_lock(client.key_id, session_id, int(agent.cfg["max_seconds"]) + 30):
@@ -160,6 +165,7 @@ async def answer(question: str, *, client, agent, llm, rt, session_id: str | Non
                 state["history"] = state["history"] + [{"role": "user", "content": question},
                                                        {"role": "assistant", "content": resp["answer"]}]
             await store.session_set(client.key_id, session_id, state)
+        resp["answer"] = pii.unmask(resp["answer"], masks)          # the client gets the real values back
         return resp, (trace if not hit else {**trace, "cached": True})
     finally:
         if session_id:

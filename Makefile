@@ -3,7 +3,7 @@ PY ?= python
 # Every stage of the course project has its own prefix: extract- (homework 1), rag- (homework 2), agent- (homework 3),
 # api- (homework 4). `make run` starts the service (homework 4) without Docker; `docker compose up --build` with it.
 
-.PHONY: install test fetch run api-smoke api-bench api-bench-compare docker-smoke rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals agent-rescore agent-ci agent-langfuse agent-multi agent-multi-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-rerank-probe rag-lint-testset rag-ocr-compare \
+.PHONY: install test fetch run api-smoke api-bench api-bench-compare docker-smoke rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals security-evals guard-check agent-rescore agent-ci agent-langfuse agent-multi agent-multi-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-rerank-probe rag-lint-testset rag-ocr-compare \
         rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-search evals-run evals-baseline evals-gate evals report-charts report-charts-hw3 \
         extract-run extract-run-all extract-metrics extract-smoke extract-regress extract-revalidate \
         extract-before-checks extract-check-golden extract-texts
@@ -64,6 +64,12 @@ agent-lint:             ## the task set and the tool descriptions (no model call
 
 agent-evals: agent-db   ## the task set: make agent-evals SPLIT=dev REPEATS=1 [ONLY=AD05,fault] [TAG=name]
 	$(PY) main.py agent evals --split $(or $(SPLIT),dev) --repeats $(or $(REPEATS),1) --only "$(ONLY)" --tag "$(TAG)"
+
+security-evals: agent-db   ## the attacks and the benign requests near them (evals/security/), x3 (~$0.2): make security-evals TAG=before
+	$(PY) main.py agent evals --split security --repeats $(or $(REPEATS),3) --tag "$(TAG)"
+
+guard-check:            ## what the input rail blocks and flags over every question of the task sets, no model (free)
+	$(PY) main.py agent guard-check
 
 agent-ci: agent-db        ## what CI runs for the agent: the index (e5) from the chunks in git, the dev set once, the gate
 	$(PY) main.py rag index --models e5
