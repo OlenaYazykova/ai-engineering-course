@@ -16,7 +16,10 @@ The outcome of a request, from what the code knows (never from the wording of th
                      (every search was below the threshold of homework 2 and no data tool answered)
     blocked          refused or withdrawn by a guard (step 3): a signal of its own (the errors), not "don't know"
     limit            the agent stopped at a limit of a request (steps, tool calls, tokens, $, seconds): saturation
-    provider_error   the model did not answer after the retries (an error of the provider: 403, 429, 5xx, timeout)
+    provider_error   no model answered: the primary after its retries and the fallback (step 5), or the primary with
+                     400 / 401 / 403 (no fallback for those): the client gets 503
+    stale            no model answered, the client got the last good answer to the question (marked, with its date)
+An error of the primary model is counted also when the fallback answered: the symptom of the provider is the same.
 
 The metrics. Counters per minute in Redis (TTL 2 h, so a restart keeps them), read by GET /api/stats (JSON, the last
 5 / 60 minutes) and GET /metrics (the text format of Prometheus):
@@ -24,14 +27,15 @@ The metrics. Counters per minute in Redis (TTL 2 h, so a restart keeps them), re
                  model; the first stage (the end of the first call of the model, not for a cached answer); TTFT =
                  end-to-end, the text of an answer comes after the checks of the code
     traffic      requests and tokens per minute, per API key
-    errors       5xx, errors of the provider by code (429 / 403 / 5xx / timeout) and their share, blocks of the guards,
-                 the share of "don't know"
+    errors       5xx, errors of the primary model by code (429 / 403 / 5xx / timeout / circuit_open) and their share,
+                 answers of the fallback model, requests that got 503, blocks of the guards, the share of "don't know"
     saturation   429 of the rate limit and of the budget, stops at a limit of the agent, the wait of the search queue,
                  the budget used per key
     cost         $ of the window and $ per hour
 
-The alert (one, on a symptom the user feels). Errors of the provider in more than 20 % of the requests that reached
-the model in the last 5 minutes, with at least 5 such requests: users get 503. It fires once (a WARNING line
+The alert (one, on a symptom the user feels). Errors of the primary model in more than 20 % of the requests that
+reached the model in the last 5 minutes, with at least 5 such requests: users get the answers of the fallback model,
+or 503 when it fails too. It fires once (a WARNING line
 "ALERT ...", an event of GET /api/alerts, a POST to ALERT_WEBHOOK_URL if set) and is resolved once, when the share
 is below the threshold again (or no request reached the model in the window).
 """
@@ -54,12 +58,14 @@ log.addFilter(pii.LogFilter())
 TTL = 2 * 3600
 WINDOW = 5                       # minutes of the alert and of the default window of /api/stats
 ALERT = {"name": "provider_errors", "threshold": 0.20, "min_requests": 5, "minutes": WINDOW,
-         "condition": "errors of the provider in more than 20 % of the requests that reached the model in 5 minutes "
-                      "(at least 5 requests)",
+         "condition": "errors of the primary model in more than 20 % of the requests that reached the model in 5 "
+                      "minutes (at least 5 requests), also when the fallback model answered",
          "who": "the owner of the service: ALERT_WEBHOOK_URL (a chat) and the log of the service",
-         "action": "check the balance and the workspace budget of OpenRouter and the status of the provider; while "
-                   "the provider is down, the failover model answers (step 5) or the service returns an honest 503"}
+         "action": "check the balance and the workspace budget of OpenRouter and the status of the provider (the "
+                   "errors by code in /api/stats: 403 = the key or the budget, 429 = the rate, 5xx / timeout = the "
+                   "provider); while the primary is down the fallback model answers; if both fail, 503"}
 PROVIDER_CODE = re.compile(r"HTTP (\d{3})")
+CODES = ("429", "403", "5xx", "timeout", "circuit_open", "other")
 
 
 def provider_code(stop: str) -> str:
@@ -121,14 +127,17 @@ def record_of(trace_id: str, kind: str, client, resp: dict, trace: dict, model: 
               "retried" if "second" in (trace.get("checks") or {}) else "passed"} if not resp.get("cached") else {}
     return {"trace_id": trace_id, "time": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(clock())), "kind": kind,
             "key_id": client.key_id, "user": client.user, "model": model, "cached": bool(resp.get("cached")),
-            "stop": trace.get("stop", resp.get("stop")), "outcome": outcome(trace),
+            "stop": trace.get("stop", resp.get("stop")), "outcome": "stale" if resp.get("stale") else outcome(trace),
+            "fallback": bool(trace.get("fallback")) and not resp.get("cached"),
+            "primary_errors": [] if resp.get("cached") else list(trace.get("primary_errors") or []),
             "seconds": resp.get("seconds", trace.get("seconds", 0.0)),
             "first_stage_ms": steps[0].get("ms") if steps and not resp.get("cached") else None,
             "tokens_in": trace.get("tokens_in", 0) if not resp.get("cached") else 0,
             "tokens_out": trace.get("tokens_out", 0) if not resp.get("cached") else 0,
             "tokens_cached": trace.get("tokens_cached", 0) if not resp.get("cached") else 0,
             "usd": 0.0 if resp.get("cached") else trace.get("usd", 0.0),
-            "model_calls": [{"n": i, "kind": s.get("kind"), "ms": s.get("ms"), "tokens_in": s.get("tokens_in"),
+            "model_calls": [{"n": i, "kind": s.get("kind"), "model": s.get("model"), "ms": s.get("ms"),
+                             "tokens_in": s.get("tokens_in"),
                              "tokens_out": s.get("tokens_out"), "tokens_cached": s.get("tokens_cached")}
                             for i, s in enumerate(steps, 1)] if not resp.get("cached") else [],
             "tools": tools if not resp.get("cached") else [], "guards": guards,
@@ -165,13 +174,16 @@ async def count(r, rec: dict) -> None:
     m = minute()
     key, keyk = f"obs:m:{m}", f"obs:k:{m}"
     reached_model = not rec["cached"] and not (rec["stop"] or "").startswith("blocked:input")
+    primary_failed = bool(rec["primary_errors"]) or rec["outcome"] in ("provider_error", "stale")
     fields = {"requests": 1, "cached": int(rec["cached"]), "model_requests": int(reached_model),
-              rec["outcome"]: 1, "tokens": rec["tokens_in"] + rec["tokens_out"],
+              f"outcome_{rec['outcome']}": 1, "tokens": rec["tokens_in"] + rec["tokens_out"],
+              "provider_error": int(primary_failed), "fallback": int(rec["fallback"]),
               "guard_block": int((rec["stop"] or "").startswith("blocked")),
               "guard_flag": int((rec["guards"].get("input") or {}).get("decision") == "flag"),
               "guard_output": int((rec["guards"].get("output") or {}).get("action", "pass") != "pass")}
-    if rec["outcome"] == "provider_error":
-        fields[f"provider_{provider_code(rec['stop'])}"] = 1
+    if primary_failed:
+        code = rec["primary_errors"][0] if rec["primary_errors"] else provider_code(rec["stop"])
+        fields[f"provider_{code}"] = 1
     lat = "cache" if rec["cached"] else "guard" if not reached_model else "model"     # a block calls no model
     waits = [t["stages"].get("queue_ms", 0) for t in rec["tools"] if t.get("stages")]
     async with r.pipeline(transaction=True) as p:
@@ -255,17 +267,20 @@ async def stats(rt, minutes: int = WINDOW) -> dict:
                     "by_key": {k: {"requests": int(v.get("requests", 0)), "tokens": int(v.get("tokens", 0)),
                                    "usd": round(v.get("usd", 0.0), 5)} for k, v in w["by_key"].items()}},
         "errors": {"http_5xx": int(t.get("http_5xx", 0)), "provider_errors": int(t.get("provider_error", 0)),
-                   "provider_errors_by_code": {c: int(t.get(f"provider_{c}", 0))
-                                               for c in ("429", "403", "5xx", "timeout", "other")},
+                   "provider_errors_by_code": {c: int(t.get(f"provider_{c}", 0)) for c in CODES},
                    "provider_error_rate": rate(t.get("provider_error", 0), reached),
+                   "fallback_answers": int(t.get("fallback", 0)), "stale_answers": int(t.get("outcome_stale", 0)),
+                   "failed_503": int(t.get("outcome_provider_error", 0)),
                    "guard_blocks": int(t.get("guard_block", 0)), "guard_flags": int(t.get("guard_flag", 0)),
-                   "guard_output": int(t.get("guard_output", 0)), "dont_know": int(t.get("dont_know", 0)),
-                   "dont_know_rate": rate(t.get("dont_know", 0), n)},
+                   "guard_output": int(t.get("guard_output", 0)), "dont_know": int(t.get("outcome_dont_know", 0)),
+                   "dont_know_rate": rate(t.get("outcome_dont_know", 0), n)},
         "saturation": {"rate_limit_429": int(t.get("rate_429", 0)), "budget_429": int(t.get("budget_429", 0)),
-                       "limit_stops": int(t.get("limit", 0)), "search_queue_wait": _ms(w["queue"]),
+                       "limit_stops": int(t.get("outcome_limit", 0)), "search_queue_wait": _ms(w["queue"]),
                        "search_queue_now": {"waiting": rt.search_queue.waiting, "running": rt.search_queue.running},
                        "budget_used_today": await rt.store.budget_used_all()},
         "cost": {"usd": round(t.get("usd", 0.0), 5), "usd_per_hour": round(t.get("usd", 0.0) * 60 / minutes, 4)},
+        "failover": {"fallback_model": getattr(getattr(rt, "fallback_llm", None), "model", None),
+                     "breaker": await rt.breaker.state() if getattr(rt, "breaker", None) is not None else None},
         "alerts": await alerts(rt),
     }
 
@@ -274,8 +289,8 @@ async def prometheus(rt) -> str:
     total = {f: float(v) for f, v in (await rt.store.r.hgetall("obs:total")).items()}
     s = await stats(rt, WINDOW)
     lines = ["# HELP agro_requests_total Requests through the agent, by outcome.", "# TYPE agro_requests_total counter"]
-    for o in ("answer", "dont_know", "blocked", "limit", "provider_error"):
-        lines.append(f'agro_requests_total{{outcome="{o}"}} {int(total.get(o, 0))}')
+    for o in ("answer", "dont_know", "blocked", "limit", "stale", "provider_error"):
+        lines.append(f'agro_requests_total{{outcome="{o}"}} {int(total.get(f"outcome_{o}", 0))}')
     for name, field, what in (("agro_cached_total", "cached", "Answers from the cache."),
                               ("agro_guard_blocks_total", "guard_block", "Requests refused or withdrawn by a guard."),
                               ("agro_rate_limited_total", "rate_429", "429 of the rate limit per key."),
@@ -283,10 +298,11 @@ async def prometheus(rt) -> str:
                               ("agro_http_5xx_total", "http_5xx", "5xx responses."),
                               ("agro_tokens_total", "tokens", "Tokens of the model.")):
         lines += [f"# HELP {name} {what}", f"# TYPE {name} counter", f"{name} {int(total.get(field, 0))}"]
-    lines += ["# HELP agro_provider_errors_total Errors of the provider, by code.",
+    lines += ["# HELP agro_provider_errors_total Errors of the primary model, by code.",
               "# TYPE agro_provider_errors_total counter"]
-    lines += [f'agro_provider_errors_total{{code="{c}"}} {int(total.get(f"provider_{c}", 0))}'
-              for c in ("429", "403", "5xx", "timeout", "other")]
+    lines += [f'agro_provider_errors_total{{code="{c}"}} {int(total.get(f"provider_{c}", 0))}' for c in CODES]
+    lines += ["# HELP agro_fallback_answers_total Answers of the fallback model.",
+              "# TYPE agro_fallback_answers_total counter", f"agro_fallback_answers_total {int(total.get('fallback', 0))}"]
     lines += ["# HELP agro_cost_usd_total The cost of the model.", "# TYPE agro_cost_usd_total counter",
               f"agro_cost_usd_total {total.get('usd', 0.0):.6f}",
               "# HELP agro_latency_seconds End-to-end latency of the last 5 minutes.", "# TYPE agro_latency_seconds gauge"]
@@ -334,7 +350,7 @@ async def check_alert(rt, now: float | None = None) -> dict | None:
          "share": event["share"]}))
     await r.lpush("obs:alerts", json.dumps(event, ensure_ascii=False))
     await r.ltrim("obs:alerts", 0, 49)
-    log.warning("ALERT %s %s: %s of %s requests to the model failed at the provider (%.0f %%) | %s",
+    log.warning("ALERT %s %s: the primary model failed in %s of %s requests (%.0f %%) | %s",
                 ALERT["name"], event["status"].upper(), event["errors"], event["requests"], 100 * event["share"],
                 ALERT["action"] if event["status"] == "firing" else "back below the threshold")
     url = os.getenv("ALERT_WEBHOOK_URL")
@@ -346,8 +362,8 @@ async def check_alert(rt, now: float | None = None) -> dict | None:
 
 
 async def _webhook(http, url: str, event: dict) -> None:
-    text = (f"[{event['status'].upper()}] {ALERT['name']}: {event['errors']} of {event['requests']} requests to the "
-            f"model failed in {ALERT['minutes']} min ({100 * event['share']:.0f} %). " +
+    text = (f"[{event['status'].upper()}] {ALERT['name']}: the primary model failed in {event['errors']} of "
+            f"{event['requests']} requests in {ALERT['minutes']} min ({100 * event['share']:.0f} %). " +
             (f"What to do: {ALERT['action']}." if event["status"] == "firing" else "Back below the threshold."))
     try:
         await http.post(url, json={"text": text, "event": event}, timeout=5)

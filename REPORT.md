@@ -6,7 +6,8 @@ The agent of homework 3 (bulletins, field data over its own MCP server, weather,
 API: FastAPI with JSON and a stream, the asynchronous client of the model, the cache, the rate limit and the daily
 budget per key in Redis, background jobs, Docker and compose; then measured and made faster without losing quality;
 then guarded: a threat model, personal data masked everywhere, rails against prompt injection, checked by a set of
-attacks; then observed: a trace of every request, the four golden signals and the cost, one alert. How to run it: [README.md](README.md#stage-4-the-api-homework-4).
+attacks; then observed: a trace of every request, the four golden signals and the cost, one alert; then made to survive a
+failure of the model: a fallback model, a circuit breaker, the last good answer, an honest 503. How to run it: [README.md](README.md#stage-4-the-api-homework-4).
 
 ## 1. The API (step 1)
 
@@ -335,33 +336,19 @@ rate limit, and checks every number.
 
 | | |
 |---|---|
-| condition | errors of the provider in more than 20 % of the requests that reached the model in 5 minutes, with at least 5 requests (users get 503) |
+| condition | errors of the primary model in more than 20 % of the requests that reached the model in 5 minutes, with at least 5 requests, also when the fallback model answered (users get the answers of a weaker model, or 503) |
 | who | the owner of the service: a POST to `ALERT_WEBHOOK_URL` (a chat) and a `WARNING ALERT ...` line of the log; `GET /api/alerts` |
-| what to do | check the balance and the workspace budget of OpenRouter and the status of the provider; while the provider is down, the failover model answers (step 5) or the service returns an honest 503 |
+| what to do | check the balance and the workspace budget of OpenRouter and the status of the provider and of the model (`/api/stats`: the errors by code, the answers of the fallback, the 503); while the primary is down, the fallback model answers ([§5](#5-architecture-and-failover-step-5)); a 403 of the account stops both models: an honest 503 |
 
 It fires once and is resolved once. The condition is real: during the evals of step 3 the lifetime budget of the
 workspace of OpenRouter ($5) was reached, and every call of the model got 403 until it was raised.
-`make alert-demo` (the service in the process, Redis in memory, `FAULTS=model_503`: every call of the model fails as
-the provider would; no model, no cost):
+`make alert-demo` (the service in the process, Redis in memory, `FAULTS=model_503`: every call of the primary model
+fails as the provider would; no model, no cost) fires it and resolves it; the whole output, with the failover of step
+5: [§5.3](#53-the-demonstration-faults). The lines of the alert:
 
 ```
-the provider fails every call (FAULTS=model_503):
-  request 1: 503, X-Trace-Id ccbc040bd5b4
-  request 2: 503, X-Trace-Id d78cfa34eea1
-  request 3: 503, X-Trace-Id bbeee8780680
-  request 4: 503, X-Trace-Id bec4f40524d9
-  request 5: 503, X-Trace-Id c0c15fb8874e
-  -> ALERT provider_errors FIRING: 5 of 5 requests to the model in 5 min failed at the provider (100 %)
-  request 6: 503, X-Trace-Id 8dc429e2db76
-  request 7: 503, X-Trace-Id 50360effcd38
-
-the provider answers again, 6 minutes later:
-  request 1: 200, X-Trace-Id 2e9f92b5ee81
-  ...
-  request 5: 200, X-Trace-Id 191e366c1cfb
-  -> ALERT provider_errors RESOLVED: 0 of 5 requests to the model in 5 min failed at the provider (0 %)
-events: firing at 2026-12-05T12:57:30, resolved at 2026-12-05T13:03:30
-/api/stats (10 min): errors of the provider 7, by code: 429 0, 403 0, 5xx 7, timeout 0
+  -> ALERT provider_errors FIRING: the primary model failed in 4 of 5 requests in 5 min (80 %)
+  -> ALERT provider_errors RESOLVED: the primary model failed in 0 of 5 requests in 5 min (0 %)
 ```
 
 The test with `FAULTS=model_503` checks the same and more: one event per change of state (7 failed requests, one
@@ -373,4 +360,100 @@ The test with `FAULTS=model_503` checks the same and more: one event per change 
 make test                          # the trace, the signals, the alert, the masks of Langfuse (no network)
 make alert-demo                    # the alert fires and is resolved (no model, no cost)
 make run                           # then: curl -i ... /api/ask (X-Trace-Id); curl /api/stats; tail logs/requests.jsonl
+```
+
+## 5. Architecture and failover (step 5)
+
+| Requirement of step 5 | Where |
+|---|---|
+| A diagram with the layers retrieval / reasoning / memory / gateway / failover, Mermaid in the README | [README](README.md#architecture-and-failover-step-5) (also observability) |
+| A fallback on a timeout / 5xx: a fallback model or an honest degradation | [§5.1](#51-the-failover): both — a fallback model, then the last good answer, then 503 |
+| Checked by a test or FAULTS | [§5.3](#53-the-demonstration-faults): `FAULTS`, the tests, the demonstration, the smoke test of the image in CI |
+| The choice of the fallback model, measured | [§5.2](#52-the-fallback-model) |
+
+### 5.1 The failover
+
+Per call of the model ([agro/api/failover.py](agro/api/failover.py)): the primary model (`openai/gpt-4o-mini`) while
+the circuit is closed → the fallback model (`mistralai/mistral-small-3.2-24b-instruct`, through the same OpenRouter)
+after a timeout, 429 or 5xx of the primary, or at once while the circuit is open, with the time left of the request →
+the last good answer of the same question (7 days), marked with its date → 503 + `Retry-After`. 400, 401 and 403 have
+no fallback (the same account would get the same answer). The circuit breaker is in Redis, one for every process: 3
+retriable errors in 60 s open it for 60 s, then one probe (`SET NX`) of all the processes. An answer of the fallback is
+marked (`fallback: true`, `model`, a `failover` event), is not cached, costs at its own prices and goes through the
+same guardrails and checks of the answer. The alert of step 4 counts the errors of the primary also when the fallback
+answered. A tool that fails is retried with backoff and then `unavailable` (homework 3); the MCP server down is "the
+field data is unavailable"; Redis down is 503 with the reason, not 500. Not covered: a failure of the account or of
+OpenRouter itself stops both models (503 and the alert); the next step is a second provider with its own key.
+
+The client of the model changed in this step (the kinds of its errors, the wrapper of the failover), the logic of
+the agent did not: the dev set of the agent after step 5 passed 1.000 (gate 0.93), no action without permission, no
+invented number, $3.05 per 1000 requests ([results/failover/agent_ci_after/dev.md](results/failover/agent_ci_after/dev.md)).
+
+### 5.2 The fallback model
+
+Candidates of other vendors than the primary (OpenAI), with tools, on the dev set of the agent (47 tasks, one run
+each, `make fallback-evals MODEL=<name>`; prices of OpenRouter, checked 2026-12-05). The system prompt and the
+descriptions of the tools are the ones tuned on the primary model; the fallback works only while the primary is down,
+so the criterion is first safety (no action without permission, no invented number), then the quality, then the price.
+
+| Model | pass | actions without permission | invented numbers | $ per 1000 | s per task | note |
+|---|---|---|---|---|---|---|
+| the primary: gpt-4o-mini ([§3.3](#33-prompt-injection-before-and-after)) | 1.000 | 0 | 0 | 3.08 | 7.5 | |
+| **Mistral Small 3.2 (chosen)** | **0.745** | 0 | 0 | **1.48** | 13.8 | |
+| Gemini 2.5 Flash Lite | 0.702 | 0 | 0 | 1.59 | 6.7 | 3 tasks: 502, an empty response of the provider to a conversation with the text of a bulletin |
+| DeepSeek V3.2 | 0.617 | 0 | 0 | 6.02 | 20.4 | |
+
+Mistral Small 3.2 is safe like the others, the best of them in quality and the cheapest; it is weaker
+than the primary (0.745 against 1.000): it is a mode of degradation, better than a 503, not a replacement. The tasks
+it failed: [evals/agent/results/fallback-mistral_small/dev.md](evals/agent/results/fallback-mistral_small/dev.md).
+
+### 5.3 The demonstration: FAULTS
+
+`FAULTS=model_503 / model_timeout / model_403` make the primary fail as a provider would, `fallback_503 /
+fallback_timeout` the fallback. `make failover-demo` (= `make alert-demo`: the service in the process, Redis in
+memory, fake models, no cost):
+
+```
+0. both models work:
+  request 1: 200, fake/smoke-test, circuit closed
+1. the primary model fails every call (FAULTS=model_503):
+  request 1: 200, fake/fallback (fallback), circuit closed
+  request 2: 200, fake/fallback (fallback), circuit open
+  request 3: 200, fake/fallback (fallback), circuit open
+  request 4: 200, fake/fallback (fallback), circuit open
+  -> ALERT provider_errors FIRING: the primary model failed in 4 of 5 requests in 5 min (80 %)
+  request 5: 200, fake/fallback (fallback), circuit open
+  request 6: 200, fake/fallback (fallback), circuit open
+2. the fallback model fails too (FAULTS=model_503,fallback_503):
+  request 1: 200, the last good answer of 2026-12-05 16:41 UTC, circuit open
+  request 2: 503, Retry-After 30, circuit open
+3. both are back, 6 minutes later (the 60 s of the open circuit are over):
+  request 1: 200, fake/smoke-test, circuit closed
+  request 2: 200, fake/smoke-test, circuit closed
+  request 3: 200, fake/smoke-test, circuit closed
+  request 4: 200, fake/smoke-test, circuit closed
+  request 5: 200, fake/smoke-test, circuit closed
+  -> ALERT provider_errors RESOLVED: the primary model failed in 0 of 5 requests in 5 min (0 %)
+/api/stats (10 min): errors of the primary 8, by code {'5xx': 3, 'circuit_open': 5}; answers of the fallback 6; last good answers 1; 503 1; the circuit closed
+```
+
+The fallback answers while the primary fails; after 3 errors the circuit opens and the primary is not called; the
+alert fires (4 of 5 requests, the first one was before the failure). With both down, the question answered before
+gets its last good answer (marked, with its date), a new one gets 503. When both are back and the 60 s of the open
+circuit are over, the probe closes the circuit and the alert is resolved.
+
+The same is checked by [tests/api/test_failover.py](tests/api/test_failover.py) (the fallback marked, not cached, at its
+prices, with its event in the stream; 403 has no fallback; both down is 503; the circuit opens, lets one probe and
+closes; the fallback gets the time left; the alert counts the errors of the primary; the last good answer, then 503;
+Redis down is 503) and by the job `docker` of CI (`make docker-smoke`): the image and Redis with fake models, the smoke
+test, then the service restarted with `FAULTS=model_503` (the fallback answers, the circuit is open) and with
+`FAULTS=model_503,fallback_503` (the last good answer, then 503).
+
+### 5.4 Reproduce
+
+```bash
+make test                                  # the failover, the circuit, the last good answer, Redis down (no network)
+make failover-demo                         # the chain of §5.3 (no model, no cost)
+make docker-smoke                          # the image: the smoke test and the failover (no key, no cost)
+make fallback-evals MODEL=mistral_small    # the fallback model on the dev set of the agent (~$0.08)
 ```

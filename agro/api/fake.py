@@ -9,7 +9,8 @@ from ..agent.llm import Reply
 
 
 class FakeLLM:
-    model = "fake/smoke-test"
+    def __init__(self, model: str = "fake/smoke-test"):
+        self.model = model
 
     def usd(self, tokens_in: int, tokens_out: int) -> float:
         return 0.0

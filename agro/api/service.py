@@ -10,7 +10,8 @@ What may be cached (cacheable()): a complete answer of the agent to the first qu
     a copy would skip the confirmation or the write;
   - a partial answer (a limit stopped the agent), a withdrawn one, an answer after an error of the model or a tool
     (unavailable, timeout, schema_error ...): the next request may succeed;
-  - a question with a history: the answer depends on the earlier questions of that conversation.
+  - a question with a history: the answer depends on the earlier questions of that conversation;
+  - an answer of the fallback model (failover.py): when the primary is back, the same question gets its answer.
 Personal data (agro/agent/pii.py) is masked first: the masked question is what the cache key, the agent, the
 history of the conversation and the trace get; only the answer to the client is unmasked, with the masks of this
 request, which live only in its memory.
@@ -26,9 +27,9 @@ import time
 import uuid
 
 from ..agent import pii
-from . import observe
+from . import failover, observe
 from ..agent.executor import execute
-from ..agent.loop import cited_doc_ids
+from ..agent.loop import cited_doc_ids, text_language
 from .store import utc_now
 
 NOT_CACHED_STATUS = {"pending", "blocked", "needs_input", "unavailable", "timeout", "deadline", "error",
@@ -44,6 +45,17 @@ def normalize(question: str) -> str:
 def memory_hash(agent) -> str:
     return hashlib.sha256(json.dumps([agent.memory_facts(), agent.feedback_rules()], ensure_ascii=False,
                                      sort_keys=True).encode("utf-8")).hexdigest()[:12]
+
+
+STALE_NOTE = {"uk": "Модель зараз недоступна. Це остання перевірена відповідь на це питання, від {at} UTC; дані могли "
+                    "змінитися, спробуйте пізніше.\n\n",
+              "en": "The model is unavailable now. This is the last checked answer to this question, of {at} UTC; the "
+                    "data may have changed, try again later.\n\n"}
+
+
+def stale_key(question: str, agent, model: str, index_version: str) -> str:
+    """The key of the last good answer: the key of the cache without the date."""
+    return cache_key(question, agent, model, index_version, "")
 
 
 def cache_key(question: str, agent, model: str, index_version: str, today: str) -> str:
@@ -64,7 +76,7 @@ def agent_rights(agent) -> list[str]:
 def cacheable(trace: dict, had_history: bool) -> bool:
     if had_history or trace.get("stop") != "answer" or trace.get("partial"):
         return False
-    if trace.get("checks", {}).get("withdrawn") or trace.get("model_error"):
+    if trace.get("checks", {}).get("withdrawn") or trace.get("model_error") or trace.get("fallback"):
         return False
     return not any(c["status"] in NOT_CACHED_STATUS or c["name"] in SIDE_EFFECT_TOOLS for c in trace["tool_calls"])
 
@@ -103,7 +115,7 @@ def response_of(trace: dict, *, trace_id: str, model: str, session_id: str | Non
     return {"answer": trace["answer"], "sources": sources_of(trace), "stop": trace["stop"],
             "partial": bool(trace.get("partial")), "withdrawn": bool(trace.get("checks", {}).get("withdrawn")),
             "cached": cached, "pending_action": pending, "session_id": session_id, "trace_id": trace_id,
-            "model": model, "seconds": trace.get("seconds", 0.0),
+            "model": model, "fallback": bool(trace.get("fallback")), "seconds": trace.get("seconds", 0.0),
             "usage": {"tokens_in": trace.get("tokens_in", 0), "tokens_out": trace.get("tokens_out", 0),
                       "tokens_cached": trace.get("tokens_cached", 0), "usd": trace.get("usd", 0.0), "steps": len(trace.get("steps", [])),
                       "tool_calls": len(trace.get("tool_calls", []))}}
@@ -153,13 +165,32 @@ async def answer(question: str, *, client, agent, llm, rt, session_id: str | Non
 
             session = agent.session(confirm)
             session.history, session.calls = state["history"], state["calls"]
-            trace = await session.ask(question, on_event=on_event, llm=llm)
-            resp = response_of(trace, trace_id=trace_id, model=llm.model, session_id=session_id, cached=False,
+            model = failover.for_request(rt, llm, float(agent.cfg["max_seconds"]), on_event)
+            trace = await session.ask(question, on_event=on_event, llm=model)
+            if isinstance(model, failover.FailoverModel):         # which model answered, what the primary did
+                trace |= {"fallback": model.used_fallback, "primary_errors": model.primary_errors,
+                          "failover": model.events}
+            resp = response_of(trace, trace_id=trace_id, model=model.model, session_id=session_id, cached=False,
                                pending=pending_of(trace, approvals))
+            at = utc_now().strftime("%Y-%m-%d %H:%M")          # UTC
             if key and cacheable(trace, had_history):
                 keep = {k: trace[k] for k in ("answer", "stop", "partial", "checks", "tool_calls", "seconds",
                                               "tokens_in", "tokens_out", "usd", "steps") if k in trace}
-                await store.cache_set(key, {"trace": keep, "model": llm.model})
+                await store.cache_set(key, {"trace": keep, "model": llm.model, "at": at})
+                await store.stale_set(stale_key(question, agent, llm.model, rt.index_version),
+                                      {"trace": keep, "model": llm.model, "at": at})
+            elif key and trace["stop"].startswith("model_error"):     # no model answered: degrade honestly
+                old = await store.stale_get(stale_key(question, agent, llm.model, rt.index_version))
+                if old:
+                    lang = "en" if text_language(question) == "en" else "uk"
+                    resp = response_of(old["trace"] | {"seconds": round(time.monotonic() - t0, 3)},
+                                       trace_id=trace_id, model=old["model"], session_id=session_id, cached=True)
+                    resp |= {"answer": STALE_NOTE[lang].format(at=old["at"]) + resp["answer"],
+                             "stop": "stale_cache", "stale": True, "answered_at": old["at"]}
+                    resp["usage"] = {**resp["usage"], "tokens_in": 0, "tokens_out": 0, "tokens_cached": 0,
+                                     "usd": trace.get("usd", 0.0)}
+                    if on_event:
+                        await on_event({"type": "degraded", "stale": True, "answered_at": old["at"]})
             state = {"history": session.history, "calls": session.calls}
         if session_id:
             if hit:
@@ -167,7 +198,7 @@ async def answer(question: str, *, client, agent, llm, rt, session_id: str | Non
                                                        {"role": "assistant", "content": resp["answer"]}]
             await store.session_set(client.key_id, session_id, state)
         await observe.request_done(rt, trace_id, kind, client, resp, {"question": question, **trace},
-                                   hit["model"] if hit else llm.model)      # the trace log, the metrics, the alert
+                                   hit["model"] if hit else resp["model"])  # the trace log, the metrics, the alert
         resp["answer"] = pii.unmask(resp["answer"], masks)          # the client gets the real values back
         return resp, (trace if not hit else {**trace, "cached": True})
     finally:

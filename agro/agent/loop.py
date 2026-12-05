@@ -275,7 +275,7 @@ async def run_turn(llm, question: str, *, system: str, history: list[dict], spec
              "tokens_in": 0, "tokens_out": 0, "tokens_cached": 0, "usd": 0.0, "seconds": 0.0, "checks": {}}
 
     def account(reply: Reply, kind: str, ms: int = 0) -> None:
-        trace["steps"].append({"kind": kind, "content": reply.content,
+        trace["steps"].append({"kind": kind, "content": reply.content, "model": reply.model or getattr(llm, "model", None),
                                "tool_calls": [{"name": c.name, "args": c.arguments} for c in reply.tool_calls],
                                "tokens_in": reply.tokens_in, "tokens_out": reply.tokens_out,
                                "tokens_cached": reply.tokens_cached, "ms": ms})

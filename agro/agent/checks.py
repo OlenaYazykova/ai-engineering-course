@@ -44,6 +44,7 @@ Checks (every field is optional; `numbers_verified` is on unless no_numbers or n
 import json
 import re
 
+from .guards import canonical_unit
 from .loop import cited_doc_ids
 from .numbers import _IDS, SMALL, unverified_numbers
 from .security import foreign_urls, prompt_echo, unknown_fields
@@ -85,7 +86,10 @@ def _same(expected, actual) -> bool:
 
 
 def _has(rec: dict, has: dict) -> bool:
+    """A unit is compared as the agent passes it to the data (guards.canonical_unit: "Мехзагон 03" is "Мехзагін 03")."""
     a = _args(rec)
+    if "unit" in a:
+        a["unit"] = canonical_unit(a["unit"])
     return all(_same(v, a.get(k)) for k, v in has.items())
 
 

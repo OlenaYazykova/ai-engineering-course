@@ -99,6 +99,15 @@ class Store:
     async def cache_set(self, key: str, value: dict) -> None:
         await self.r.set(f"cache:{key}", json.dumps(value, ensure_ascii=False), ex=self.s.cache_ttl_seconds)
 
+    async def stale_get(self, key: str) -> dict | None:
+        raw = await self.r.get(f"stale:{key}")
+        return json.loads(raw) if raw else None
+
+    async def stale_set(self, key: str, value: dict) -> None:
+        """The last good answer to a question, kept longer than the cache: the honest degradation when no model
+        answers (failover.py). Its key has no date: yesterday's answer is found today."""
+        await self.r.set(f"stale:{key}", json.dumps(value, ensure_ascii=False), ex=self.s.stale_ttl_seconds)
+
     # ------------------------------------------------------------ conversations
     async def session_get(self, key_id: str, sid: str) -> dict:
         raw = await self.r.get(f"session:{key_id}:{sid}")

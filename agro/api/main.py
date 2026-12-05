@@ -41,7 +41,7 @@ from fastapi.sse import EventSourceResponse, format_sse_event
 from ..agent import pii
 from ..agent.tools import SearchQueue
 from ..common.settings import ROOT
-from . import config, observe, service
+from . import config, failover, observe, service
 from .deps import get_agent, get_agents, get_client, get_llm, get_runtime
 from .schemas import (Approval, ApprovalDecision, AskRequest, AskResponse, BatchRequest, FeedbackRequest,
                       FeedbackResponse, Health, JobAccepted, JobStatus, Me, Memory)
@@ -68,6 +68,8 @@ class Runtime:
     started: float = field(default_factory=time.monotonic)
     ready_seconds: float | None = None       # from the start of the process to a warm search (index + models)
     langfuse: object = None                  # a client of Langfuse when its keys are set (observe.py), else None
+    fallback_llm: object = None              # the fallback model (failover.py), None = an honest 503 after the primary
+    breaker: object = None                   # the circuit breaker of the primary model, in Redis
 
 
 def index_version() -> str:
@@ -121,7 +123,7 @@ async def mark_interrupted(store: Store) -> list[str]:
 async def start_runtime(s: config.ApiSettings) -> Runtime:
     from ..agent.agent import Agent
     from ..agent.llm import LLM
-    from ..agent.settings import settings as agent_settings
+    from ..agent.settings import models as agent_models, settings as agent_settings
     from ..mcp_server.db import DB, build
 
     if s.fake_redis:
@@ -132,15 +134,19 @@ async def start_runtime(s: config.ApiSettings) -> Runtime:
         redis = aioredis.from_url(s.redis_url, decode_responses=True)
     await redis.ping()
     cfg = agent_settings()
+    models = agent_models()
     if s.fake_llm:
         from .fake import FakeLLM
         llm = FakeLLM()
+        fallback = FakeLLM("fake/fallback") if s.fallback_model else None
         log.warning("AGRO_FAKE_LLM=1: THE MODEL IS A FAKE (smoke test only), NOT THE PRODUCT")
     else:
         llm = LLM(cfg["model_cfg"])
+        fallback = LLM(models[s.fallback_model]) if s.fallback_model else None
     rt = Runtime(settings=s, store=Store(redis, s), llm=llm, http=httpx.AsyncClient(), redis=redis,
                  search_queue=SearchQueue(s.search_slots), index_version=index_version(),
-                 langfuse=observe.open_langfuse())
+                 langfuse=observe.open_langfuse(), fallback_llm=fallback,
+                 breaker=failover.Breaker(redis, s.breaker_failures, s.breaker_window, s.breaker_open_seconds))
     log.info("traces: %s/requests.jsonl%s", observe.log_dir(), " and Langfuse" if rt.langfuse else "")
     await mark_interrupted(rt.store)
     if not DB.exists():
@@ -163,6 +169,8 @@ async def stop_runtime(rt: Runtime) -> None:
     for agent in rt.agents.values():
         await agent.aclose()
     await rt.llm.aclose()
+    if rt.fallback_llm is not None:
+        await rt.fallback_llm.aclose()
     if rt.http:
         await rt.http.aclose()
     if rt.redis is not None:
@@ -229,6 +237,23 @@ app.add_middleware(TraceId)
 
 def trace_id_of(request: Request) -> str:
     return getattr(request.state, "trace_id", None) or uuid.uuid4().hex
+
+
+from redis.exceptions import ConnectionError as RedisConnectionError, TimeoutError as RedisTimeoutError  # noqa: E402
+
+RETRY_REDIS = 10
+
+
+@app.exception_handler(RedisConnectionError)
+@app.exception_handler(RedisTimeoutError)
+async def redis_down(request: Request, exc: Exception):
+    """Redis is down: no cache, no rate limit, no budget can be checked, so no request runs (fail closed: an
+    unchecked request could spend past the budget); 503 with the reason and Retry-After, never a 500.
+    /api/health says `redis: error ...`."""
+    log.error("Redis is down (%s): 503 for %s", type(exc).__name__, request.url.path)
+    return JSONResponse(status_code=503, headers={"Retry-After": str(RETRY_REDIS)},
+                        content={"detail": "Сховище сервісу (Redis) недоступне: ліміти й бюджет не можна перевірити. "
+                                           "Спробуйте за хвилину.", "trace_id": trace_id_of(request)})
 
 
 @app.exception_handler(Exception)
@@ -478,6 +503,8 @@ async def health(rt: Runtime = Depends(get_runtime), agents: dict = Depends(get_
     return {"status": "ok" if ready else "starting" if starting and redis == "ok" else "degraded",
             "redis": redis, "index": rt.index, "mcp": mcp, "model": llm.model, "fake_llm": rt.settings.fake_llm,
             "ready_seconds": rt.ready_seconds, "rerank_cache": os.getenv("AGRO_RERANK_CACHE", "1") != "0",
+            "fallback_model": getattr(rt.fallback_llm, "model", None),
+            "breaker": await rt.breaker.state() if rt.breaker is not None else None,
             "warning": "AGRO_FAKE_LLM=1: the model is a fake, for the smoke test only" if rt.settings.fake_llm else
                        ("the index is being built (the first start: several minutes)" if rt.index == "building"
                         else None)}

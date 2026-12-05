@@ -28,10 +28,17 @@ class Reply:
     tokens_in: int = 0
     tokens_out: int = 0
     tokens_cached: int = 0    # of tokens_in: the prefix the provider served from its prompt cache (cheaper)
+    model: str | None = None  # the model that answered (the failover of the API may switch it)
 
 
 class LLMError(Exception):
-    pass
+    """The model API failed. retriable: a timeout, a lost connection, 429 or 5xx (another model may answer);
+    not retriable: 400, 401, 403 (the request, the key or the budget of the account: another model on the same
+    account would get the same). status: the HTTP status when there was one."""
+
+    def __init__(self, message: str, retriable: bool = False, status: int | None = None):
+        super().__init__(message)
+        self.retriable, self.status = retriable, status
 
 
 class LLM:
@@ -63,11 +70,13 @@ class LLM:
             except (openai.APITimeoutError, openai.APIConnectionError, openai.RateLimitError,
                     openai.InternalServerError) as e:
                 if attempt == self.max_retries:
-                    raise LLMError(f"the model API failed: {type(e).__name__}") from e
+                    raise LLMError(f"the model API failed: {type(e).__name__}", retriable=True,
+                                   status=getattr(e, "status_code", None)) from e
                 await asyncio.sleep(delay)
                 delay *= 2
             except openai.APIStatusError as e:
-                raise LLMError(f"the model API: HTTP {e.status_code}: {e.message}") from e
+                raise LLMError(f"the model API: HTTP {e.status_code}: {e.message}", status=e.status_code,
+                               retriable=e.status_code in (408, 409) or e.status_code >= 500) from e
         m = r.choices[0].message
         calls = [ToolCall(c.id, c.function.name, c.function.arguments or "") for c in (m.tool_calls or [])]
         details = getattr(r.usage, "prompt_tokens_details", None) if r.usage else None
@@ -79,8 +88,10 @@ class LLM:
 
 
 def assistant_message(reply: Reply) -> dict:
-    """The model's reply in the format the API expects back in `messages`."""
-    msg = {"role": "assistant", "content": reply.content or ""}
+    """The model's reply in the format the API expects back in `messages`. A call of tools without text has
+    `content: null` (the OpenAI format), not "": some providers (Gemini through OpenRouter) fail with 5xx on an
+    empty part of a message."""
+    msg = {"role": "assistant", "content": reply.content or (None if reply.tool_calls else "")}
     if reply.tool_calls:
         msg["tool_calls"] = [{"id": c.id, "type": "function", "function": {"name": c.name, "arguments": c.arguments}}
                              for c in reply.tool_calls]

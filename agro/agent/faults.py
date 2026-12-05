@@ -13,8 +13,9 @@ Kinds:
     schema        the answer comes in a changed format: its main field is renamed ("value" -> "val")
     missing_field the main field is missing from the answer
     drop_after    the call is done, then the connection is lost: the agent gets an error, the effect stays
-    model_503, model_timeout   the model itself (not a tool) answers 503 / does not answer in time on every call
-                  (FAULTS=model_503; homework 4: the alert of the errors of the provider and the failover)
+    model_503, model_timeout, model_403   the model itself (not a tool) answers 503 / does not answer in time /
+                  answers 403 (the budget of the account) on every call: the alert and the failover of homework 4
+    fallback_503, fallback_timeout   the same for the fallback model of the API (agro/api/failover.py)
 
 A fault without a tool name applies to every tool. The same fault happens on every attempt, so a retry
 does not hide it. Several kinds for the same tool (FAULTS=timeout,schema) happen one after another on its
@@ -28,7 +29,8 @@ import os
 from .tools import MAIN_FIELD, ToolHTTPError, ToolTimeout, invoke
 
 KINDS = {"timeout", "429", "503", "exception", "slow", "schema", "missing_field", "drop_after"}
-MODEL_KINDS = {"model_503", "model_timeout"}           # faults of the model, not of a tool: target "model"
+MODEL_KINDS = {"model_503", "model_timeout", "model_403"}   # faults of the model, not of a tool: target "model"
+FALLBACK_KINDS = {"fallback_503", "fallback_timeout"}        # of the fallback model of the API: target "fallback"
 
 
 class ConnectionLost(Exception):
@@ -46,9 +48,10 @@ def parse(spec: str | list[str] | None) -> dict[str, str | list[str]]:
         if not item:
             continue
         kind, _, tool = item.partition(":")
-        if kind not in KINDS | MODEL_KINDS:
-            raise ValueError(f"FAULTS: unknown kind {kind!r}; known: {', '.join(sorted(KINDS | MODEL_KINDS))}")
-        target = "model" if kind in MODEL_KINDS else tool or "*"
+        known = KINDS | MODEL_KINDS | FALLBACK_KINDS
+        if kind not in known:
+            raise ValueError(f"FAULTS: unknown kind {kind!r}; known: {', '.join(sorted(known))}")
+        target = "model" if kind in MODEL_KINDS else "fallback" if kind in FALLBACK_KINDS else tool or "*"
         if target in out:
             before = out[target] if isinstance(out[target], list) else [out[target]]
             out[target] = before + [kind]
@@ -80,12 +83,18 @@ class FaultyModel:
     async def chat(self, messages, specs, max_tokens):
         from .llm import LLMError
 
-        if self.kind == "model_timeout":
-            raise LLMError("the model API: no answer in time (FAULTS=model_timeout)")
-        raise LLMError("the model API: HTTP 503: service unavailable (FAULTS=model_503)")
+        if self.kind.endswith("_timeout"):
+            raise LLMError(f"the model API failed: APITimeoutError (FAULTS={self.kind})", retriable=True)
+        if self.kind == "model_403":
+            raise LLMError("the model API: HTTP 403: budget exceeded (FAULTS=model_403)", status=403)
+        raise LLMError(f"the model API: HTTP 503: service unavailable (FAULTS={self.kind})", retriable=True, status=503)
 
 
 def model_with_faults(llm, faults: dict):
+    """The client of the model with the faults of the model; the failover of the API puts them on its primary and
+    its fallback (agro/api/failover.py)."""
+    if hasattr(llm, "with_faults"):
+        return llm.with_faults(faults)
     kind = faults.get("model")
     return FaultyModel(llm, kind[-1] if isinstance(kind, list) else kind) if kind else llm
 

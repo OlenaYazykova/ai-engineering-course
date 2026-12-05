@@ -2,7 +2,9 @@
 #   1. checks: unit tests (the API among them: the model replaced through dependency_overrides, Redis by fakeredis,
 #              no network) and the lint of the test set. No key, no cost.
 #   4. docker: the image of Dockerfile and Redis of compose.yaml with the fake model of compose.smoke.yaml, then the
-#              smoke test of the running service (agro/api/smoke.py): health, 401, 422, cache, stream, job, 429.
+#              smoke test of the running service (agro/api/smoke.py): health, 401, 422, cache, stream, job, 429;
+#              then the failover: the primary model down (FAULTS=model_503) -> the fallback answers, the circuit opens;
+#              both down -> the last good answer, marked, and 503 for a new question.
 #              No key, no cost, no index.
 #   2. evals:  every question of dev and test through the system (search, answer, checks), scored by the
 #              code and by the LLM judge, then the gate against evals/baseline.json: a metric below its

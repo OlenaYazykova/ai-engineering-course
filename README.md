@@ -9,7 +9,7 @@ of the AI Engineering course; it grows stage by stage, plan: [PROJECT_PLAN.md](P
 | 1. Structured extraction (homework 1) | bulletin text → JSON (soil moisture, crops, hazards, yield outlook) | `agro/extract/` | `make extract-…` | `hw1` | [reports/hw1.md](reports/hw1.md) |
 | 2. RAG + evals (homework 2) | question → answer with sources, evals in CI | `agro/rag/`, `evals/` | `make rag-…`, `make evals-…` | `hw2-v1` (steps 1-2), `hw2` | [reports/hw2.md](reports/hw2.md) |
 | 3. Agent (homework 3) | question → agent with tools (bulletins, field data over MCP, weather, reports) → answer | `agro/agent/`, `agro/mcp_server/`, `evals/agent/` | `make agent-…`, `make mcp-server` | `hw3-v1` (steps 1-2), `hw3` | [reports/hw3.md](reports/hw3.md), [reports/hw3_reflection.md](reports/hw3_reflection.md) |
-| 4. Production (homework 4) | the agent behind an API: keys, limits, budget, cache, stream, background jobs, Docker; measured and made faster; guardrails; trace, signals, alert | `agro/api/`, `Dockerfile`, `compose.yaml`, `results/bench/` | `docker compose up --build`, `make run`, `make api-bench` | — | [REPORT.md](REPORT.md) |
+| 4. Production (homework 4) | the agent behind an API: keys, limits, budget, cache, stream, background jobs, Docker; measured and made faster; guardrails; trace, signals, alert; the architecture and the failover of the model | `agro/api/`, `Dockerfile`, `compose.yaml`, `results/bench/` | `docker compose up --build`, `make run`, `make api-bench` | `hw4` | [REPORT.md](REPORT.md) |
 
 Shared code: `agro/common/` (model providers, response cache, paths), `agro/corpus/` (the documents:
 download, reading every format, OCR, cleaning, duplicates). `make test` runs the unit tests of every stage,
@@ -20,7 +20,8 @@ download, reading every format, OCR, cleaning, duplicates). `make test` runs the
 The agent of stage 3 behind FastAPI ([agro/api/](agro/api/)): JSON and a stream (SSE), Pydantic schemas, an
 asynchronous client of the model created once, the cache, the rate limit and the daily budget per API key in Redis, a
 batch of questions in the background, Docker and compose; the guardrails (a threat model, personal data masked
-everywhere, the rails against prompt injection); a trace of every request, the four golden signals and an alert.
+everywhere, the rails against prompt injection); a trace of every request, the four golden signals and an alert;
+the failover of the model (a fallback model, a circuit breaker, the last good answer, an honest 503).
 The logic of the agent is not rewritten: its loop, executor,
 tools and MCP client became `async` (the same steps and checks; `make test` and the dev set of the agent are the proof).
 
@@ -32,7 +33,7 @@ curl -s -X POST localhost:8000/api/ask -H "X-API-Key: <key>" -H "Content-Type: a
      -d '{"question": "Яким був LAI на полі F-021 у першій декаді липня 2023?"}'
 curl -sN -X POST localhost:8000/api/ask/stream -H "X-API-Key: <key>" -H "Content-Type: application/json" \
      -d '{"question": "Що писав JRC про кукурудзу у вересні 2024?"}'
-make docker-smoke                  # what CI runs: the image and Redis with a fake model, the smoke test (no key, no cost)
+make docker-smoke                  # what CI runs: the image and Redis with fake models, the smoke test and the failover (no key, no cost)
 ```
 
 The first start of the service builds the search index if `.cache/` has none (several minutes on a CPU, and the
@@ -44,7 +45,7 @@ models, ~4 GB, are downloaded into `.models/`): `/api/health` says `building`, t
 | Endpoint | What |
 |---|---|
 | `POST /api/ask` | `{"question", "session_id"?}` → the answer, its sources, `stop`, `cached`, the side effect waiting for a person, tokens and $ |
-| `POST /api/ask/stream` | the same as Server-Sent Events: `start`, `cache`, `step` (a call of the model), `tool_start` / `tool`, `guard`, then `answer` and `done`; `error` instead of a broken stream |
+| `POST /api/ask/stream` | the same as Server-Sent Events: `start`, `cache`, `step` (a call of the model), `tool_start` / `tool`, `guard`, `failover` (the fallback model answers), `degraded` (the last good answer), then `answer` and `done`; `error` instead of a broken stream |
 | `POST /api/batch` → `202` | up to 10 questions in the background (more is 422); `GET /api/jobs/{id}` (also `/jobs/{id}`): `queued` / `running` / `done` / `interrupted`, `processed` of `total`, the results |
 | `GET /api/approvals`, `POST /api/approvals/{id}` | the reports waiting for confirmation; `{"approve": true}` sends, `false` refuses |
 | `GET` / `DELETE /api/memory`, `POST /api/feedback` | what the agent remembers about the user; 👍 / 👎 / a correction (a rule for the next answers) |
@@ -54,8 +55,8 @@ models, ~4 GB, are downloaded into `.models/`): `/api/health` says `building`, t
 **The order of the checks** of a request: the API key (`401`, nothing else is touched) → the schema (`422`, never
 `500`: an empty or a 2001-character question, a wrong type, an unknown field) → the rate limit (`429` + `Retry-After`)
 → the budget of the day (`429` + `Retry-After` to midnight UTC) → the cache → the agent. A question of a conversation
-that is still running is `409`. The model down after the retries: `503` + `Retry-After` (the stream: an `error`
-event), and nothing is cached.
+that is still running is `409`. The model down: the fallback model, then the last good answer, then `503` +
+`Retry-After` (the stream: an `error` event), and nothing is cached ([the failover](#architecture-and-failover-step-5)).
 
 **Keys, limits, budget** (`config.toml [api]`, the keys in `.env`): `API_KEYS=key:user,...` — the key is the client,
 the user of `data/agent/users.json` is its rights on the MCP server. Redis gets the id of a key (the first 12 hex of
@@ -182,7 +183,8 @@ Langfuse in the background (a failure of Langfuse is a line of the log, not a fa
 **The outcome** comes from what the code knows, never from the wording of an answer: `answer`; `dont_know` (withdrawn
 by the checks of the answer by code, or "not in the documents": every search below the threshold of homework 2 and no
 data tool answered); `blocked` (refused or withdrawn by a guard: counted with the errors, not as "don't know"); `limit`
-(a limit of the agent stopped the request: saturation); `provider_error` (the model did not answer after the retries).
+(a limit of the agent stopped the request: saturation); `provider_error` (no model answered: the primary and the
+fallback); `stale` (the last good answer of the question, [the failover](#architecture-and-failover-step-5)).
 
 **The signals** (counters per minute in Redis, 2 h): `GET /api/stats` and `GET /metrics`.
 
@@ -190,23 +192,24 @@ data tool answered); `blocked` (refused or withdrawn by a guard: counted with th
 |---|---|
 | latency | end-to-end p50 / p95, apart for the model, the cache and the requests a guard stopped before the model; the first stage (the end of the first call of the model); TTFT = end-to-end (the text comes after the checks of the code) |
 | traffic | requests and tokens per minute, per API key |
-| errors | 5xx; errors of the provider by code (429 / 403 / 5xx / timeout) and their share; blocks and flags of the guards; the share of "don't know" |
+| errors | 5xx; errors of the primary model by code (429 / 403 / 5xx / timeout / the open circuit) and their share; the answers of the fallback model, the last good answers, the 503; blocks and flags of the guards; the share of "don't know" |
 | saturation | 429 of the rate limit and of the budget, stops at a limit of the agent, the wait and the length of the search queue, the budget used per key |
 | cost | $ of the window, $ per hour |
 
-**The alert** (one, on a symptom: users get 503):
+**The alert** (one, on a symptom: the primary model fails, users get the answers of the fallback model or 503):
 
-- **condition**: errors of the provider in more than 20 % of the requests that reached the model in the last 5
-  minutes, with at least 5 such requests; it fires once and is resolved once, when the share is below the threshold
+- **condition**: errors of the primary model in more than 20 % of the requests that reached the model in the last 5
+  minutes, with at least 5 such requests (also when the fallback model answered, and a request sent to the fallback
+  by the open circuit); it fires once and is resolved once, when the share is below the threshold
   again (`GET /api/alerts` keeps both events);
 - **who**: the owner of the service: a POST to `ALERT_WEBHOOK_URL` (a chat) and a `WARNING ALERT ...` line of the log;
 - **what to do**: check the balance and the workspace budget of OpenRouter (a lifetime budget of the workspace once
-  stopped every request with 403) and the status of the provider; while the provider is down, the failover model of
-  step 5 answers, or the service returns an honest 503.
+  stopped every request with 403) and the status of the provider and of the model (`/api/stats`: the errors by
+  code, the answers of the fallback, the 503); while the primary is down, the fallback model answers; a 403 of the
+  account stops both, and the service returns an honest 503.
 
-`make alert-demo` shows it without a provider and without money: the service in the process, Redis in memory and
-`FAULTS=model_503` (every call of the model fails as the provider would): 7 requests -> 503, the alert fires on the
-5th; then the provider is back, 6 minutes later 5 requests -> 200, resolved.
+`make alert-demo` shows it without a provider and without money ([the failover](#architecture-and-failover-step-5)):
+the primary fails, the fallback answers and the alert fires; then the primary is back and it is resolved.
 
 **Drift** (the model, the questions, the documents and the right answers change without a change of the code). The
 detector is the evals: run `make agent-ci` and `make evals` on a schedule (e.g. a weekly `schedule` of the workflow
@@ -225,8 +228,128 @@ another key's request is 404, a second "yes" sends nothing twice; personal data 
 (the scanner above); the guards through the API (a blocked request reaches no model, is not cached, leaves nothing
 to confirm, the stream says why); the trace id, the log line, the four signals, the alert with `FAULTS=model_503`
 (fires once, the webhook gets one message, resolved once), Langfuse gets masks only and its failure fails no
-request. The job `docker` of CI builds the image, starts it
-with Redis and a fake model and runs `agro/api/smoke.py` over HTTP.
+request; the failover ([below](#architecture-and-failover-step-5)). The job `docker` of CI builds the image, starts it
+with Redis and fake models and runs `agro/api/smoke.py` over HTTP, then again with the primary down and with both down.
+
+### Architecture and failover (step 5)
+
+```mermaid
+flowchart TB
+    client["client: curl, the UI, a script"]
+
+    subgraph gateway["gateway: FastAPI, agro/api/"]
+        direction LR
+        gw1["X-Trace-Id"] --> gw2["the API key: 401"] --> gw3["the schema: 422"] --> gw4["the rate limit and the budget: 429"] --> gw5["the answer cache"] --> gw6["JSON, SSE, a batch job: 202"]
+    end
+
+    subgraph reasoning["reasoning: the agent, agro/agent/"]
+        direction LR
+        r1["the input rail"] --> r2["the loop: the model, the tools, the limits of a request"] --> r3["the executor: arguments, rights, the confirmation of a person"] --> r4["the output rail, the checks of the answer by code"]
+    end
+
+    subgraph retrieval["retrieval: the tools"]
+        direction TB
+        s1["search_bulletins: e5, Qdrant, BM25, fusion, the bge reranker; the retrieval rail"]
+        s2["the MCP server: the field data of the clusters of the user, 403 for others"]
+        s3["Open-Meteo: the weather"]
+    end
+
+    subgraph memory["memory"]
+        direction TB
+        m1["Redis: the cache, the last good answers, conversations, jobs, approvals, the limits, the circuit"]
+        m2["SQLite: the facts of the user, the rules from feedback"]
+        m3["the outbox: reports sent once"]
+    end
+
+    subgraph failover["failover"]
+        direction TB
+        subgraph fmodel["a call of the model"]
+            direction TB
+            f0["the circuit breaker, in Redis"]
+            f1["the primary model: openai/gpt-4o-mini"]
+            f2["the fallback model: mistral-small-3.2, the time left of the request"]
+            f3["the last good answer of the question, marked"]
+            f4["503 + Retry-After, the alert"]
+            f0 -->|closed| f1
+            f0 -->|open| f2
+            f1 -->|"timeout, 429, 5xx"| f2
+            f2 -->|failed| f3
+            f3 -->|none| f4
+        end
+        subgraph fparts["the tools and the service"]
+            direction TB
+            t1["a tool: timeout, 429, 503: retries with backoff, then unavailable, said in the answer"]
+            t2["the MCP server down: no field data, said in the answer; the other tools work"]
+            t3["Redis down: 503 with the reason, not 500"]
+        end
+    end
+
+    subgraph observability["observability"]
+        direction LR
+        o1["logs/requests.jsonl and Langfuse: the trace, masked"]
+        o2["/api/stats, /metrics: the four signals and the cost"]
+        o3["the alert: a webhook and the log"]
+    end
+
+    client --> gateway
+    gateway --> reasoning
+    reasoning -->|"a call of the model"| fmodel
+    reasoning -->|"a call of a tool"| retrieval
+    retrieval -.- fparts
+    reasoning <--> memory
+    gateway <--> memory
+    reasoning -.-> observability
+    failover -.-> observability
+```
+
+The layers: **gateway** (the checks of a request, in the order of the code, and the forms of the answer),
+**reasoning** (the agent of homework 3 with the rails of step 3), **retrieval** (the bulletins, the field data over
+MCP, the weather), **memory** (Redis for the service, SQLite for the user), **failover** (what happens when a model or
+a part of the service fails), **observability** (step 4). Masking of personal data is not a box: it is on every arrow
+(the question is masked before the gateway gives it to anything else).
+
+**The failover of the model** ([agro/api/failover.py](agro/api/failover.py), `config.toml [api]`), per call of the
+model, in this order:
+
+1. **The primary model** (`openai/gpt-4o-mini`, with its retries with backoff), if the circuit is closed.
+2. **The fallback model** (`fallback_model`: `mistralai/mistral-small-3.2-24b-instruct`, another vendor, through the
+   same OpenRouter) after a timeout, a lost connection, 429 or 5xx of the primary, or at once when the circuit is
+   open. It gets the time left of the request, not a new timeout. 400, 401 and 403 have no fallback: a wrong request
+   or the key and the budget of the account would get the same answer from the same OpenRouter.
+3. **The last good answer of the question** when both failed: the answer of the same question with the same rights,
+   memory, prompts and index (the key of the cache without the date), kept 7 days, marked: "the model is unavailable
+   now; this is the last checked answer, of <date> UTC" (`stale: true`, `answered_at`, a `degraded` event of the
+   stream). Only an answer that may be cached is kept.
+4. **503 + Retry-After** for a question never answered, and the alert of step 4.
+
+**The circuit breaker** is in Redis, one for every process: after 3 retriable errors of the primary in 60 s it is open
+for 60 s (the calls go to the fallback at once, without the retries of the primary), then half-open: one call of all
+the processes (`SET NX`) tries the primary; a success closes it, a failure opens it again. `/api/health` shows the
+fallback model and the state of the circuit.
+
+**An answer of the fallback model** is marked (`model`, `fallback: true`, a `failover` event of the stream), costs at
+its own prices, is not cached (the next request gets the primary again), and goes through the same guardrails and the
+same checks of the answer by code. The alert counts the errors of the primary also when the fallback answered: the
+users still get answers, but of a weaker model, and the owner must know.
+
+**The tools and the parts of the service.** A read-only tool (the search, the weather, the field data) gets a timeout,
+429 or 503 retried with backoff, then `unavailable`, and the agent tells the user the source is unavailable now
+(homework 3); a side effect is never retried (its idempotency key). A search past `search_timeout` is `timeout`. The
+MCP server not started: the field data is unavailable, the agent says so and does not replace it by the weather or
+the bulletins; `/api/health` shows `down`. Redis down: every request that needs it is 503 with the reason, never 500.
+
+**Not covered:** a failure of the account or of OpenRouter itself (403 of the budget, OpenRouter down) stops both
+models: 503 and the alert. The next step: a fallback through a second provider with its own key (the API of Mistral
+or of Google directly), or a model on our own GPU server.
+
+**How it is checked** (no network, no cost): `FAULTS=model_503 / model_timeout / model_403 / fallback_503 /
+fallback_timeout` make the models fail as a provider would; [tests/api/test_failover.py](tests/api/test_failover.py):
+the fallback answers marked, not cached, at its prices, with a `failover` event; a 403 of the primary has no fallback
+and is 503; both down is 503; the circuit opens, skips the primary, lets one probe and closes; the fallback gets the
+time left; the alert counts the errors of the primary when the fallback answered; the last good answer marked, then
+503 for a new question; Redis down is 503. `make failover-demo` (the same as `make alert-demo`) shows the whole chain;
+`make docker-smoke` (the job `docker` of CI) the same over HTTP with the image. The quality of the fallback model on
+the dev set of the agent: `make fallback-evals` ([REPORT.md](REPORT.md#5-architecture-and-failover-step-5)).
 
 
 ## Stage 3: the agent (homework 3)

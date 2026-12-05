@@ -4,6 +4,7 @@ The task runs use shorter waits ([agent.eval]): a retry after a simulated 503 do
 long as a person would, and the faults "slow" and "timeout" must not make the task set run for hours.
 """
 
+import os
 import tomllib
 from datetime import date
 
@@ -44,8 +45,15 @@ def settings(eval_mode: bool = False) -> dict:
     s = DEFAULTS | {k: v for k, v in agent.items() if not isinstance(v, dict)}
     if eval_mode:
         s |= agent.get("eval", {})
+    s["model"] = os.getenv("AGRO_AGENT_MODEL") or s["model"]     # e.g. the fallback model of the API on the task set
     s["model_cfg"] = cfg["models"][s["model"]]
     return s
+
+
+def models() -> dict:
+    """config.toml [models.*]: the clients of the models (the fallback model of the API)."""
+    with (ROOT / "config.toml").open("rb") as f:
+        return tomllib.load(f)["models"]
 
 
 def today(s: dict) -> str:

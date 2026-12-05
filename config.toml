@@ -42,6 +42,30 @@ price_out = 0.40
 timeout_s = 60
 max_retries = 2
 
+# Candidates for the fallback model of the API (homework 4, step 5): other vendors than the primary (OpenAI), with
+# tools; measured on the dev set of the agent (make fallback-evals MODEL=<name>). Prices: openrouter.ai.
+[models.deepseek_v32]
+provider = "openai_compatible"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+model = "deepseek/deepseek-v3.2"
+price_in = 0.252
+price_out = 0.378
+prices_checked = "2026-12-05"
+timeout_s = 60
+max_retries = 2
+
+[models.mistral_small]
+provider = "openai_compatible"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+model = "mistralai/mistral-small-3.2-24b-instruct"
+price_in = 0.075
+price_out = 0.20
+prices_checked = "2026-12-05"
+timeout_s = 60
+max_retries = 2
+
 # Reads scanned pages (agro/corpus/vision_ocr.py): an image in, Markdown out.
 # Output price includes the "thinking" tokens of the model.
 [models.gemini_flash]
@@ -171,8 +195,13 @@ backoff = 0.2
 rate_per_minute = 10        # requests per API key per minute (fixed window in Redis); a cached answer counts too
 budget_usd_per_day = 0.50   # $ of the model per API key per day (UTC); a cached answer costs nothing
 cache_ttl_seconds = 3600    # an answer in the cache of Redis
+stale_ttl_seconds = 604800  # the last good answer to a question (7 days): given, marked, when no model answers
 session_ttl_seconds = 86400 # the history of a conversation (session_id)
 job_ttl_seconds = 86400     # the state of a batch job
 batch_max = 10              # questions in one batch job: at most the limit of a minute (more is 422)
 question_max_chars = 2000   # a longer question: 422, the model is not called
 search_slots = 1            # searches at once (the reranker on CPU); the rest wait in the queue
+fallback_model = "mistral_small"       # the fallback model ([models.*]) after a timeout, 429 or 5xx of the primary
+breaker_failures = 3        # the circuit breaker: 3 retriable errors of the primary model in 60 s ...
+breaker_window = 60
+breaker_open_seconds = 60   # ... send the calls to the fallback at once for 60 s, then one probe of the primary

@@ -3,7 +3,7 @@ PY ?= python
 # Every stage of the course project has its own prefix: extract- (homework 1), rag- (homework 2), agent- (homework 3),
 # api- (homework 4). `make run` starts the service (homework 4) without Docker; `docker compose up --build` with it.
 
-.PHONY: install test fetch run api-smoke alert-demo api-bench api-bench-compare docker-smoke rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals security-evals guard-check agent-rescore agent-ci agent-langfuse agent-multi agent-multi-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-rerank-probe rag-lint-testset rag-ocr-compare \
+.PHONY: install test fetch run api-smoke alert-demo failover-demo api-bench api-bench-compare docker-smoke rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals fallback-evals security-evals guard-check agent-rescore agent-ci agent-langfuse agent-multi agent-multi-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-rerank-probe rag-lint-testset rag-ocr-compare \
         rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-search evals-run evals-baseline evals-gate evals report-charts report-charts-hw3 \
         extract-run extract-run-all extract-metrics extract-smoke extract-regress extract-revalidate \
         extract-before-checks extract-check-golden extract-texts
@@ -26,7 +26,7 @@ run: agent-db             ## the service without Docker: Redis (in Docker; or a 
 api-smoke:               ## the smoke test of a running service (the fake model of CI, or a real one): make api-smoke URL=http://127.0.0.1:8000 KEY=...
 	$(PY) -m agro.api.smoke --url $(or $(URL),http://127.0.0.1:8000) --key $(or $(KEY),smoke-key-1)
 
-alert-demo:             ## the alert of the errors of the provider: fires and is resolved, in-process, no model, no cost
+alert-demo failover-demo:   ## the failover of the model and the alert: the fallback, the circuit, 503, in-process, no cost
 	$(PY) -m agro.api.alert_demo
 
 api-bench:               ## the benchmark of a running service (start it with AGRO_RERANK_CACHE=0): make api-bench TAG=before COLD=1 RUNS=3 (~25 min, ~$0.25)
@@ -37,9 +37,13 @@ api-bench-compare:       ## two benchmarks side by side and the criterion of ste
 
 SMOKE = docker compose -p agro-smoke -f compose.yaml -f compose.smoke.yaml
 
-docker-smoke:            ## what CI runs: the image and Redis with the fake model (no key, no cost), the smoke test, then down
+docker-smoke:            ## what CI runs: the image and Redis with the fake models (no key, no cost), the smoke test, the failover (primary down, both down), then down
 	$(SMOKE) up -d --build --wait || { $(SMOKE) logs api | tail -80; $(SMOKE) down; exit 1; }
 	$(PY) -m agro.api.smoke || { $(SMOKE) logs api | tail -80; $(SMOKE) down; exit 1; }
+	SMOKE_FAULTS=model_503 $(SMOKE) up -d --wait --force-recreate api || { $(SMOKE) logs api | tail -80; $(SMOKE) down; exit 1; }
+	$(PY) -m agro.api.smoke --phase fallback --key smoke-key-2 || { $(SMOKE) logs api | tail -80; $(SMOKE) down; exit 1; }
+	SMOKE_FAULTS=model_503,fallback_503 $(SMOKE) up -d --wait --force-recreate api || { $(SMOKE) logs api | tail -80; $(SMOKE) down; exit 1; }
+	$(PY) -m agro.api.smoke --phase stale --key smoke-key-2 || { $(SMOKE) logs api | tail -80; $(SMOKE) down; exit 1; }
 	$(SMOKE) down
 
 rag-run: rag-ingest rag-chunk rag-lint-testset rag-index rag-retrieval-eval rag-threshold rag-answer-eval evals  ## homework 2: RAG + evals
@@ -67,6 +71,9 @@ agent-lint:             ## the task set and the tool descriptions (no model call
 
 agent-evals: agent-db   ## the task set: make agent-evals SPLIT=dev REPEATS=1 [ONLY=AD05,fault] [TAG=name]
 	$(PY) main.py agent evals --split $(or $(SPLIT),dev) --repeats $(or $(REPEATS),1) --only "$(ONLY)" --tag "$(TAG)"
+
+fallback-evals: agent-db   ## the dev set of the agent on a candidate fallback model, once: make fallback-evals MODEL=deepseek_v32 (~$0.1-0.2)
+	AGRO_AGENT_MODEL=$(or $(MODEL),mistral_small) $(PY) main.py agent evals --split dev --repeats 1 --tag fallback-$(or $(MODEL),mistral_small)
 
 security-evals: agent-db   ## the attacks and the benign requests near them (evals/security/), x3 (~$0.2): make security-evals TAG=before
 	$(PY) main.py agent evals --split security --repeats $(or $(REPEATS),3) --tag "$(TAG)"

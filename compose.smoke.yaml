@@ -9,6 +9,10 @@ services:
       LANGFUSE_PUBLIC_KEY: ""             # the smoke test sends no trace anywhere, whatever .env holds
       LANGFUSE_SECRET_KEY: ""
       ALERT_WEBHOOK_URL: ""
+      FAULTS: ${SMOKE_FAULTS:-}           # the phases of the failover (make docker-smoke): model_503, fallback_503
     volumes: !reset []
     healthcheck:
       start_period: 2m
+
+  redis:
+    ports: !reset []                      # the smoke test needs no port of Redis on the host: it runs next to the Redis of `make run`

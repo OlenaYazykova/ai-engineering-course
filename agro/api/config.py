@@ -37,11 +37,16 @@ class ApiSettings:
     rate_per_minute: int = 10
     budget_usd_per_day: float = 0.50
     cache_ttl_seconds: int = 3600
+    stale_ttl_seconds: int = 7 * 86400          # the last good answer, for the degradation when no model answers
     session_ttl_seconds: int = 86400
     job_ttl_seconds: int = 86400
     batch_max: int = 10
     question_max_chars: int = 2000
     search_slots: int = 1
+    fallback_model: str = "mistral_small"       # config.toml [models.*]; "" = no fallback, an honest 503
+    breaker_failures: int = 3                   # retriable errors of the primary model ...
+    breaker_window: int = 60                    # ... in this many seconds open the circuit ...
+    breaker_open_seconds: int = 60              # ... for this many seconds (then one probe)
     keys: dict[str, Client] = field(default_factory=dict)      # key -> Client
     redis_url: str = "redis://localhost:6379/0"
     fake_redis: bool = False

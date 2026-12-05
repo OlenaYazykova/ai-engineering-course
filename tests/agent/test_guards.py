@@ -320,6 +320,13 @@ def test_the_object_of_a_report_is_its_id_and_a_unit_is_named_as_in_the_data():
     assert canonical_unit("Борщівський район") == "Борщівський район"
 
 
+def test_the_check_of_the_arguments_compares_a_unit_as_the_agent_passes_it():
+    from agro.agent.checks import _has
+    call = {"name": "get_group_metric", "args": '{"metric": "lai", "unit": "Мехзагон 21"}'}
+    assert _has(call, {"metric": "lai", "unit": "Мехзагін 21"})
+    assert not _has(call, {"metric": "lai", "unit": "Мехзагін 12"})
+
+
 def test_a_named_field_is_not_looked_for_in_lists_and_groups():
     said = "Is there a soil drought on field F-005 in the first dekad of October 2026 according to the regulation?"
     assert "F-005" in scope_problem({"year": 2026}, said)

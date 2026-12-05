@@ -75,7 +75,7 @@ def send_langfuse(lf, rec: dict, trace: dict) -> None:
 
             event("input")
             for step in rec["model_calls"]:
-                gen = root.start_observation(name=f"model, step {step['n']}", as_type="generation", model=rec["model"],
+                gen = root.start_observation(name=f"model, step {step['n']}", as_type="generation", model=step.get("model") or rec["model"],
                                              usage_details={"input": (step["tokens_in"] or 0) - (step.get("tokens_cached") or 0),
                                                             "output": step["tokens_out"] or 0,
                                                             "cache_read_input_tokens": step.get("tokens_cached") or 0},

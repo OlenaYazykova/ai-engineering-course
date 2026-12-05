@@ -64,6 +64,9 @@ class AskResponse(BaseModel):
     session_id: str | None = None
     trace_id: str
     model: str
+    fallback: bool = False          # the fallback model answered (the primary failed or its circuit is open)
+    stale: bool = False             # no model answered: the last good answer to this question, of `answered_at`
+    answered_at: str | None = None
     seconds: float = 0.0
     usage: Usage = Usage()
 
@@ -165,4 +168,6 @@ class Health(BaseModel):
     fake_llm: bool = False
     ready_seconds: float | None = None
     rerank_cache: bool = True       # AGRO_RERANK_CACHE=0: the scores of the reranker are computed every time
+    fallback_model: str | None = None    # the model after a timeout, 429 or 5xx of the primary (step 5)
+    breaker: str | None = None      # the circuit of the primary model: closed / open / half_open
     warning: str | None = None
