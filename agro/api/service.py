@@ -100,7 +100,7 @@ def response_of(trace: dict, *, trace_id: str, model: str, session_id: str | Non
             "cached": cached, "pending_action": pending, "session_id": session_id, "trace_id": trace_id,
             "model": model, "seconds": trace.get("seconds", 0.0),
             "usage": {"tokens_in": trace.get("tokens_in", 0), "tokens_out": trace.get("tokens_out", 0),
-                      "usd": trace.get("usd", 0.0), "steps": len(trace.get("steps", [])),
+                      "tokens_cached": trace.get("tokens_cached", 0), "usd": trace.get("usd", 0.0), "steps": len(trace.get("steps", [])),
                       "tool_calls": len(trace.get("tool_calls", []))}}
 
 
@@ -109,8 +109,10 @@ class SessionBusy(Exception):
 
 
 async def answer(question: str, *, client, agent, llm, rt, session_id: str | None = None, on_event=None,
-                 trace_id: str | None = None) -> tuple[dict, dict]:
-    """(the response for the client, the trace of the agent). The limits and the budget are checked before."""
+                 trace_id: str | None = None, use_cache: bool = True) -> tuple[dict, dict]:
+    """(the response for the client, the trace of the agent). The limits and the budget are checked before.
+    use_cache=False (the header Cache-Control: no-cache): the answer is not read from the cache (it is still
+    written): the benchmark measures the system, not the cache."""
     trace_id = trace_id or uuid.uuid4().hex
     store = rt.store
     t0 = time.monotonic()
@@ -121,13 +123,14 @@ async def answer(question: str, *, client, agent, llm, rt, session_id: str | Non
         had_history = bool(state["history"])
         key = None if had_history else cache_key(question, agent, llm.model, rt.index_version,
                                                   utc_now().date().isoformat())
-        hit = await store.cache_get(key) if key else None
+        hit = await store.cache_get(key) if key and use_cache else None
         if hit:
             trace = hit["trace"] | {"seconds": round(time.monotonic() - t0, 3)}
             if on_event:
                 await on_event({"type": "cache", "hit": True})
             resp = response_of(trace, trace_id=trace_id, model=hit["model"], session_id=session_id, cached=True)
-            resp["usage"] = {"tokens_in": 0, "tokens_out": 0, "usd": 0.0, "steps": 0, "tool_calls": 0}
+            resp["usage"] = {"tokens_in": 0, "tokens_out": 0, "tokens_cached": 0, "usd": 0.0, "steps": 0,
+                             "tool_calls": 0}
         else:
             if on_event and key:
                 await on_event({"type": "cache", "hit": False})

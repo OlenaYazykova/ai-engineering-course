@@ -402,10 +402,86 @@ def test_no_synchronous_network_client_in_the_async_code():
     has no synchronous OpenAI client, no httpx.get / requests, no time.sleep."""
     from agro.common.settings import ROOT
 
-    files = [*(f for f in (ROOT / "agro" / "api").glob("*.py") if f.name != "smoke.py"),   # smoke.py: a client script
+    files = [*(f for f in (ROOT / "agro" / "api").glob("*.py") if f.name not in ("smoke.py", "bench.py")),  # clients
              *[ROOT / "agro" / "agent" / f for f in ("llm.py", "loop.py", "executor.py", "tools.py", "mcp_client.py",
                                                     "faults.py", "agent.py")]]
     for f in files:
         text = f.read_text(encoding="utf-8")
         for bad in ("import requests", "OpenAI(", "httpx.get(", "httpx.post(", "time.sleep(", "httpx.Client("):
             assert bad not in text.replace("AsyncOpenAI(", ""), f"{bad} in {f.name}"
+
+
+# ------------------------------------------------------------------------------------------- step 2 of homework 4
+def test_no_cache_header_gives_a_fresh_answer(client, model):
+    ask(client)
+    r = client.post("/api/ask", json={"question": QUESTION}, headers=H | {"Cache-Control": "no-cache"})
+    assert not r.json()["cached"] and model.calls == 2                       # the benchmark measures the system
+    assert ask(client).json()["cached"] and model.calls == 2                 # without the header: the cache
+
+
+def test_the_tool_event_carries_the_arguments_of_the_call(client, model):
+    replies = iter([Reply(None, [ToolCall("c1", "list_bulletins", json.dumps({"source": "JRC", "year": 2025}))],
+                          100, 20),
+                    Reply("Відповідь агента без чисел і без інструментів.", [], 100, 20)])
+    model.script = lambda m, s: next(replies)
+    tool = next(d for k, d in stream(client) if k == "tool")
+    assert tool["args"] == {"source": "JRC", "year": 2025}                   # what the answer is about (the UI)
+
+
+def test_a_client_that_goes_away_cancels_the_call_of_the_model(tmp_path):
+    """The stream started, the model is thinking, the client disconnects: the request to the model is cancelled
+    (not left running and paid for), and the reservation of the budget is settled."""
+    class Slow(FakeModel):
+        cancelled = False
+
+        async def chat(self, messages, specs, max_tokens):
+            self.calls += 1
+            try:
+                await asyncio.sleep(30)
+            except asyncio.CancelledError:
+                Slow.cancelled = True
+                raise
+            return Reply("Відповідь агента без чисел і без інструментів.", [], 100, 20)
+
+    async def go():
+        rt = make_runtime(tmp_path)
+        slow = Slow()
+        main.app.state.rt = rt
+        main.app.dependency_overrides[get_llm] = lambda: slow
+        body = json.dumps({"question": QUESTION}).encode()
+        started, gone = asyncio.Event(), asyncio.Event()
+        inbox = [{"type": "http.request", "body": body, "more_body": False}]
+
+        async def receive():
+            if inbox:
+                return inbox.pop(0)
+            await gone.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            if message["type"] == "http.response.body" and b"event: start" in message.get("body", b""):
+                started.set()
+
+        scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.3"}, "http_version": "1.1",
+                 "method": "POST", "scheme": "http", "path": "/api/ask/stream", "raw_path": b"/api/ask/stream",
+                 "root_path": "", "query_string": b"", "client": ("test", 1), "server": ("test", 80),
+                 "headers": [(b"content-type", b"application/json"), (b"x-api-key", KEY.encode())]}
+        app = asyncio.create_task(main.app(scope, receive, send))
+        await asyncio.wait_for(started.wait(), 5)
+        while slow.calls == 0:                                                # the model is called
+            await asyncio.sleep(0.01)
+        gone.set()                                                            # the client goes away
+        await asyncio.wait_for(app, 5)
+        for _ in range(100):                                                  # the agent task ends after the stream
+            if Slow.cancelled:
+                break
+            await asyncio.sleep(0.01)
+        kid = rt.settings.keys[KEY].key_id
+        return Slow.cancelled, await rt.store.used_today(kid)
+    try:
+        cancelled, used = asyncio.run(go())
+    finally:
+        main.app.dependency_overrides.clear()
+        main.app.state.rt = None
+    assert cancelled                                                          # the call of the model was cancelled
+    assert 0 < used <= 0.02                                                   # settled: at most the reservation

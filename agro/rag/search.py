@@ -20,7 +20,9 @@ in stage 3, a tool of the agent.
 
 import hashlib
 import json
+import os
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -272,7 +274,34 @@ def configured() -> dict:
         return tomllib.load(f).get("rag", {})
 
 
+def rerank_sorted(encoder, query: str, texts: list[str], batch: int) -> list[float]:
+    """The scores of the pairs (query, text) in the order of `texts`. batch > 0: the pairs are read shortest first,
+    `batch` at a time, so a short pair is not padded to the longest one of all (the same scores, less computation:
+    results/bench/rerank_probe.md); 0: one batch, as fastembed does by default."""
+    if batch <= 0:
+        return [float(s) for s in encoder.rerank(query, texts)]
+    order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
+    out = [0.0] * len(texts)
+    for i, s in zip(order, encoder.rerank(query, [texts[i] for i in order], batch_size=batch)):
+        out[i] = float(s)
+    return out
+
+
+def first_words(text: str, n: int) -> str:
+    """The first n words of a text (n = 0: the whole text): what the reranker reads of a candidate. The head of a
+    chunk holds its title, period and the start of its section."""
+    if n <= 0:
+        return text
+    words = text.split()
+    return text if len(words) <= n else " ".join(words[:n])
+
+
 class Retriever:
+    """Hybrid search with reranking. The time of every stage of the searches of one thread is summed in
+    timings() since timings_start() (homework 4: the latency of a request split by stages; a thread of its own
+    per search of the API, so two searches at once do not mix their times). AGRO_RERANK_CACHE=0 turns off the
+    reading of the cache of reranker scores (the benchmark measures the reranker, not the cache)."""
+
     def __init__(self, chunker: str = "structural", model: str | None = None, reranker: str | None = None,
                  bm25_tokens: str | None = None) -> None:
         cfg = configured()
@@ -280,6 +309,8 @@ class Retriever:
         reranker = reranker or cfg.get("reranker", "bge")
         self.chunker, self.model, self.reranker_key = chunker, model, reranker
         self.rerank_top = int(cfg.get("rerank_top", RERANK_TOP))
+        self.rerank_max_words = int(os.getenv("AGRO_RERANK_MAX_WORDS", cfg.get("rerank_max_words", 0)))
+        self.rerank_batch = int(os.getenv("AGRO_RERANK_BATCH", cfg.get("rerank_batch", 0)))
         self.bm25_weight = float(cfg.get("bm25_weight", 1.0))
         self.fusion = cfg.get("fusion", "rrf")
         self.fusion_alpha = float(cfg.get("fusion_alpha", 0.8))
@@ -291,9 +322,31 @@ class Retriever:
         if not index_is_current(chunker, model, self.chunks):
             raise SystemExit(f"index {self.collection} is missing or older than the chunks: run `make rag-index`")
 
+    @property
+    def _times(self) -> threading.local:
+        if "_local" not in self.__dict__:
+            self.__dict__["_local"] = threading.local()
+        return self.__dict__["_local"]
+
+    def timings_start(self) -> None:
+        self._times.t = {}
+
+    def timings(self) -> dict:
+        return {k: round(v) if k.endswith("_ms") else v for k, v in getattr(self._times, "t", {}).items()}
+
+    def _add(self, name: str, value: float) -> None:
+        t = getattr(self._times, "t", None)
+        if t is not None:
+            t[name] = t.get(name, 0) + value
+
     def vector(self, query: str, k: int, flt: Filters | None) -> list[tuple[int, float]]:
-        res = _client().query_points(self.collection, query=self.embedder.query(query).tolist(), limit=k,
-                                     query_filter=qdrant_filter(flt), with_payload=["i"]).points
+        t0 = time.perf_counter()
+        q = self.embedder.query(query).tolist()
+        t1 = time.perf_counter()
+        res = _client().query_points(self.collection, query=q, limit=k, query_filter=qdrant_filter(flt),
+                                     with_payload=["i"]).points
+        self._add("embed_ms", (t1 - t0) * 1000)
+        self._add("vector_ms", (time.perf_counter() - t1) * 1000)
         return [(p.payload["i"], float(p.score)) for p in res]
 
     def search(self, query: str, k: int = 10, method: str = "hybrid_rerank", flt: Filters | None = None,
@@ -310,7 +363,13 @@ class Retriever:
         if method == "bm25":
             return [Hit(self.chunks[i], s, {"bm25": r})
                     for r, (i, s) in enumerate(self.bm25.search(query, k, flt, self.payloads), 1)]
-        hits = self.fuse(self.vector(query, CANDIDATES, flt), self.bm25.search(query, CANDIDATES, flt, self.payloads))
+        vector = self.vector(query, CANDIDATES, flt)
+        t0 = time.perf_counter()
+        bm25 = self.bm25.search(query, CANDIDATES, flt, self.payloads)
+        t1 = time.perf_counter()
+        hits = self.fuse(vector, bm25)
+        self._add("bm25_ms", (t1 - t0) * 1000)
+        self._add("fusion_ms", (time.perf_counter() - t1) * 1000)
         if method == "hybrid":
             return hits[:k]
         if method != "hybrid_rerank":
@@ -346,14 +405,19 @@ class Retriever:
         if not top:
             return []
         cache = _rerank_cache(self.reranker_key)
-        texts = [h.chunk.for_embedding() for h in top]
+        texts = [first_words(h.chunk.for_embedding(), getattr(self, "rerank_max_words", 0)) for h in top]
         keys = [cache.key(query, t) for t in texts]
-        missing = [i for i, key in enumerate(keys) if key not in cache.scores]
+        use_cache = os.getenv("AGRO_RERANK_CACHE", "1") != "0"
+        missing = [i for i, key in enumerate(keys) if not use_cache or key not in cache.scores]
+        start = time.perf_counter()
         if missing:
-            start = time.perf_counter()
-            new = list(_reranker(self.reranker_key).rerank(query, [texts[i] for i in missing]))
+            new = rerank_sorted(_reranker(self.reranker_key), query, [texts[i] for i in missing],
+                                getattr(self, "rerank_batch", 0))
             per_pair = (time.perf_counter() - start) / len(missing)
             cache.add([(keys[i], float(s), per_pair) for i, s in zip(missing, new)])
+        self._add("rerank_ms", (time.perf_counter() - start) * 1000)
+        self._add("rerank_pairs", len(missing))
+        self._add("rerank_cached_pairs", len(keys) - len(missing))
         self.cached_seconds = getattr(self, "cached_seconds", 0.0) + sum(
             cache.scores[key][1] for i, key in enumerate(keys) if i not in missing)
         for h, key in zip(top, keys):

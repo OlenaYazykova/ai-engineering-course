@@ -3,8 +3,8 @@ PY ?= python
 # Every stage of the course project has its own prefix: extract- (homework 1), rag- (homework 2), agent- (homework 3),
 # api- (homework 4). `make run` starts the service (homework 4) without Docker; `docker compose up --build` with it.
 
-.PHONY: install test fetch run api-smoke docker-smoke rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals agent-rescore agent-ci agent-langfuse agent-multi agent-multi-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-lint-testset rag-ocr-compare \
-        rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-run evals-baseline evals-gate evals report-charts report-charts-hw3 \
+.PHONY: install test fetch run api-smoke api-bench api-bench-compare docker-smoke rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals agent-rescore agent-ci agent-langfuse agent-multi agent-multi-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-rerank-probe rag-lint-testset rag-ocr-compare \
+        rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-search evals-run evals-baseline evals-gate evals report-charts report-charts-hw3 \
         extract-run extract-run-all extract-metrics extract-smoke extract-regress extract-revalidate \
         extract-before-checks extract-check-golden extract-texts
 
@@ -25,6 +25,12 @@ run: agent-db             ## the service without Docker: Redis (in Docker; or a 
 
 api-smoke:               ## the smoke test of a running service (the fake model of CI, or a real one): make api-smoke URL=http://127.0.0.1:8000 KEY=...
 	$(PY) -m agro.api.smoke --url $(or $(URL),http://127.0.0.1:8000) --key $(or $(KEY),smoke-key-1)
+
+api-bench:               ## the benchmark of a running service (start it with AGRO_RERANK_CACHE=0): make api-bench TAG=before COLD=1 RUNS=3 (~25 min, ~$0.25)
+	$(PY) -m agro.api.bench --tag $(or $(TAG),bench) --runs $(or $(RUNS),3) $(if $(COLD),--cold,)
+
+api-bench-compare:       ## two benchmarks side by side and the criterion of step 2: make api-bench-compare A=before B=after
+	$(PY) -m agro.api.bench --report $(A) && $(PY) -m agro.api.bench --report $(B) && $(PY) -m agro.api.bench --compare $(A),$(B)
 
 SMOKE = docker compose -p agro-smoke -f compose.yaml -f compose.smoke.yaml
 
@@ -116,6 +122,12 @@ evals-calibrate:        ## the judge on the labelled answers vs the labels -> ev
 evals-run:              ## the evals of the dev set: code + judge -> evals/results/dev.md (SPLIT=all REPEATS=3 for more)
 	$(PY) main.py evals run --split $(or $(SPLIT),dev) --repeats $(or $(REPEATS),1)
 
+rag-rerank-probe:       ## the reranker with the same scores but faster? padding and threads, measured on the questions of the evals (free) -> results/bench/rerank_probe.md
+	$(PY) -m agro.rag.rerank_probe
+
+evals-search:           ## only the search metrics of the gate (recall@5, hit@5, MRR) on dev and test: no model, no cost, nothing written
+	$(PY) main.py evals search --split $(or $(SPLIT),all)
+
 evals-baseline:         ## evals/results/{dev,test}.json of the final run -> evals/baseline.json
 	$(PY) main.py evals baseline
 
@@ -125,7 +137,7 @@ evals-gate:             ## evals/results/{dev,test}.json against evals/baseline.
 report-charts:          ## the charts of reports/hw2.md from the result files in git -> reports/hw2/*.png
 	$(PY) reports/charts_hw2.py
 
-report-charts-hw3:      ## the charts of REPORT.md and README.md (homework 3) from the result files in git -> reports/hw3/*.png
+report-charts-hw3:      ## the charts of reports/hw3.md and README.md (homework 3) from the result files in git -> reports/hw3/*.png
 	$(PY) reports/charts_hw3.py
 
 evals:                  ## what CI runs, from the chunks in git: index (e5) + every question of dev and test + gate

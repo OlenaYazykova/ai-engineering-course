@@ -4,6 +4,9 @@
 # provider = "openai_compatible": OpenRouter (or any OpenAI-compatible API), key from api_key_env
 # provider = "ollama": local Ollama server (native API, so the context size num_ctx can be set)
 # price_in / price_out: USD per 1M tokens (input / output), used for cost per 1000 documents
+# price_cached_in: USD per 1M input tokens served from the prompt cache of the provider (the benchmark of homework 4
+# reports the cost with it; the limits of the agent count every input token at price_in)
+# prices_checked: the date the prices were checked on openrouter.ai
 
 [models.gpt4o_mini]
 provider = "openai_compatible"
@@ -12,6 +15,8 @@ api_key_env = "OPENROUTER_API_KEY"
 model = "openai/gpt-4o-mini"
 price_in = 0.15
 price_out = 0.60
+price_cached_in = 0.075
+prices_checked = "2026-12-04"
 timeout_s = 60
 max_retries = 2
 
@@ -100,6 +105,10 @@ embedding = "e5"        # minilm | mpnet | e5 (agro/rag/embed.py)
 reranker = "bge"        # jina | bge (agro/rag/search.py)
 chunk_tokens = 450      # structural chunk size, tokens (agro/rag/chunking.py; compared: part D)
 rerank_top = 20         # candidates reordered by the reranker (20 vs 10: part E; time grows with it)
+rerank_batch = 2        # the pairs sorted by length and read N at a time (0: one batch): the same scores, less padding
+                        # (homework 4, step 2: results/bench/rerank_probe.md; AGRO_RERANK_BATCH overrides)
+rerank_max_words = 0    # the reranker reads the first N words of a candidate (0: the whole chunk, median 177 words);
+                        # its time grows with the length of the pair (homework 4, step 2; AGRO_RERANK_MAX_WORDS overrides)
 bm25_tokens = "lemma"   # lemma | stem6 | none: words of BM25 (results/rag/retrieval_dev.md, part F)
 fusion = "rrf"          # rrf | relative: how the vector and BM25 lists are joined (part F)
 bm25_weight = 0.3       # rrf: weight of the BM25 list, the vector list has 1 (part F: 1.0 ... 0.1)

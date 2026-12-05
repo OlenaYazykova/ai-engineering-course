@@ -37,6 +37,7 @@ Stage 2, evals (homework 2, step 4):
     python main.py evals label-load                            # the filled table -> evals/calibration/labels.jsonl
     python main.py evals calibrate                             # the judge against the labels -> agreement.md
     python main.py evals run [--split dev|test|all] [--repeats 3] [--fresh]   # the evals -> evals/results/
+    python main.py evals search [--split all]                                # only the search metrics of the gate, free
     python main.py evals baseline                              # evals/results/ -> evals/baseline.json
     python main.py evals gate                                  # evals/results/ vs evals/baseline.json (CI)
 """
@@ -205,6 +206,8 @@ def add_evals(stages) -> None:
     r.add_argument("--split", default="dev", choices=["dev", "test", "all"])
     r.add_argument("--repeats", type=int, default=1, help="runs of the answers (more than 1: no replay from the cache)")
     r.add_argument("--fresh", action="store_true", help="call the model even for one run (no replay from the cache; CI)")
+    s = sub.add_parser("search", help="only the search metrics of the gate (no model, no judge, nothing written)")
+    s.add_argument("--split", default="all", choices=["dev", "test", "all"])
     sub.add_parser("baseline", help="evals/results/{dev,test}.json -> evals/baseline.json")
     sub.add_parser("gate", help="evals/results/{dev,test}.json against evals/baseline.json (exit code 1 below a threshold)")
 
@@ -221,6 +224,10 @@ def run_evals(args) -> None:
     elif args.cmd == "run":
         from evals.run import run
         run(args.split, args.repeats, fresh=args.fresh)
+    elif args.cmd == "search":
+        from evals.run import search_only
+        if not search_only(args.split):
+            sys.exit(1)
     elif args.cmd == "baseline":
         from evals.gate import make_baseline
         make_baseline()

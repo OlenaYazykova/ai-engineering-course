@@ -2,6 +2,7 @@
 
     API_KEYS=key1:analyst,key2:agronomist_k5,key3:director   # the key decides whose data (users.json) the agent sees
     REDIS_URL=redis://localhost:6379/0
+    API_RATE_PER_MINUTE=10, API_BUDGET_USD_PER_DAY=0.5      # optional: override config.toml [api] (the benchmark)
     USE_FAKEREDIS=1          # Redis in memory of the process (no Redis server): tests and a quick look
     AGRO_FAKE_LLM=1          # the model replaced by a fake: ONLY the smoke test of CI (no key, no cost, no index)
 
@@ -71,6 +72,8 @@ def load() -> ApiSettings:
     users = json.loads((AGENT_DATA / "users.json").read_text(encoding="utf-8"))
     s = ApiSettings(**{k: v for k, v in cfg.items() if k in ApiSettings.__dataclass_fields__})
     s.keys = parse_keys(os.getenv("API_KEYS", ""), users)
+    s.rate_per_minute = int(os.getenv("API_RATE_PER_MINUTE", s.rate_per_minute))
+    s.budget_usd_per_day = float(os.getenv("API_BUDGET_USD_PER_DAY", s.budget_usd_per_day))
     s.redis_url = os.getenv("REDIS_URL", s.redis_url)
     s.fake_redis = os.getenv("USE_FAKEREDIS", "0") == "1"
     s.fake_llm = os.getenv("AGRO_FAKE_LLM", "0") == "1"

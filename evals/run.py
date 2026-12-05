@@ -170,6 +170,32 @@ def save(res: dict) -> None:
     print(f"Saved evals/results/{name}.md, .json, .jsonl")
 
 
+def search_only(split: str = "all") -> bool:
+    """The search metrics of the gate (recall@5, hit@5, MRR) for the questions with an answer, without the model and
+    the judge: no cost, nothing written. A change of the search (homework 4, step 2) is checked here first; the full
+    `make evals` decides."""
+    from .gate import BASELINE, threshold
+
+    baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
+    answerer = Answerer(cfg=settings())
+    ok_all = True
+    print("| split | metric | baseline | now | threshold | |\n|---|---|---|---|---|---|")
+    for s in splits_of(split):
+        rows = [retrieval(answerer.retrieve(q["question"])[0], q) for q in load(s) if q["sources"]]
+        n = len(rows) or 1
+        now = {"recall@5": sum(r["recall@5"] for r in rows) / n,
+               "hit@5": sum(1 for r in rows if r["first_rank"] and r["first_rank"] <= 5) / n,
+               "MRR": sum(1 / r["first_rank"] for r in rows if r["first_rank"]) / n}
+        for m, v in now.items():
+            b = baseline["splits"][s]["metrics"][m]
+            _, t = threshold(baseline["rules"][m], b)
+            ok = v >= t - 1e-9
+            ok_all &= ok
+            print(f"| {s} | {m} | {b:g} | {v:.4f} | >= {t:g} | {'ok' if ok else '**FAIL**'} |")
+    print("\nSearch gate passed." if ok_all else "\nSearch gate FAILED.")
+    return ok_all
+
+
 def run(split: str = "dev", repeats: int = 1, fresh: bool = False) -> list[dict]:
     t = time.perf_counter()
     cfg = settings()

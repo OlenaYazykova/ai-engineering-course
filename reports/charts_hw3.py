@@ -1,4 +1,4 @@
-"""Charts of REPORT.md and README.md (homework 3), drawn from the result files in git; no model calls.
+"""Charts of reports/hw3.md and README.md (homework 3), drawn from the result files in git; no model calls.
 
     make report-charts-hw3      # -> reports/hw3/versions.png, orchestrator.png
 

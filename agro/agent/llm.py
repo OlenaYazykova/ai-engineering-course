@@ -27,6 +27,7 @@ class Reply:
     tool_calls: list[ToolCall] = field(default_factory=list)
     tokens_in: int = 0
     tokens_out: int = 0
+    tokens_cached: int = 0    # of tokens_in: the prefix the provider served from its prompt cache (cheaper)
 
 
 class LLMError(Exception):
@@ -69,8 +70,9 @@ class LLM:
                 raise LLMError(f"the model API: HTTP {e.status_code}: {e.message}") from e
         m = r.choices[0].message
         calls = [ToolCall(c.id, c.function.name, c.function.arguments or "") for c in (m.tool_calls or [])]
+        details = getattr(r.usage, "prompt_tokens_details", None) if r.usage else None
         return Reply(m.content, calls, r.usage.prompt_tokens if r.usage else 0,
-                     r.usage.completion_tokens if r.usage else 0)
+                     r.usage.completion_tokens if r.usage else 0, int(getattr(details, "cached_tokens", 0) or 0))
 
     async def aclose(self) -> None:
         await self.client.close()

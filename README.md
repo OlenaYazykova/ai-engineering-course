@@ -8,8 +8,8 @@ of the AI Engineering course; it grows stage by stage, plan: [PROJECT_PLAN.md](P
 |---|---|---|---|---|---|
 | 1. Structured extraction (homework 1) | bulletin text → JSON (soil moisture, crops, hazards, yield outlook) | `agro/extract/` | `make extract-…` | `hw1` | [reports/hw1.md](reports/hw1.md) |
 | 2. RAG + evals (homework 2) | question → answer with sources, evals in CI | `agro/rag/`, `evals/` | `make rag-…`, `make evals-…` | `hw2-v1` (steps 1-2), `hw2` | [reports/hw2.md](reports/hw2.md) |
-| 3. Agent (homework 3) | question → agent with tools (bulletins, field data over MCP, weather, reports) → answer | `agro/agent/`, `agro/mcp_server/`, `evals/agent/` | `make agent-…`, `make mcp-server` | `hw3-v1` (steps 1-2), `hw3` | [REPORT.md](REPORT.md), [REFLECTION.md](REFLECTION.md) |
-| 4. Production (homework 4) | the agent behind an API: keys, limits, budget, cache, stream, background jobs, Docker | `agro/api/`, `Dockerfile`, `compose.yaml` | `docker compose up --build`, `make run` | — | — |
+| 3. Agent (homework 3) | question → agent with tools (bulletins, field data over MCP, weather, reports) → answer | `agro/agent/`, `agro/mcp_server/`, `evals/agent/` | `make agent-…`, `make mcp-server` | `hw3-v1` (steps 1-2), `hw3` | [reports/hw3.md](reports/hw3.md), [reports/hw3_reflection.md](reports/hw3_reflection.md) |
+| 4. Production (homework 4) | the agent behind an API: keys, limits, budget, cache, stream, background jobs, Docker; measured and made faster | `agro/api/`, `Dockerfile`, `compose.yaml`, `results/bench/` | `docker compose up --build`, `make run`, `make api-bench` | — | [REPORT.md](REPORT.md) |
 
 Shared code: `agro/common/` (model providers, response cache, paths), `agro/corpus/` (the documents:
 download, reading every format, OCR, cleaning, duplicates). `make test` runs the unit tests of every stage,
@@ -101,12 +101,27 @@ context of its own: two questions of one user at once do not mix what each user 
 search that ran past its timeout cannot be stopped (a thread), it finishes in the background and its result is
 dropped; the next search waits for it.
 
+**Cost and latency** ([REPORT.md](REPORT.md#2-cost-and-latency-step-2)). `make api-bench` measures a running
+service: the 24 single questions of the dev set of the agent × 3 runs through the stream, with the caches off, the
+latency (TTFT, end-to-end, p50 / p95 / p99), its stages from the events of the stream (the model, the tools, inside the
+search: the queue, e5, Qdrant, BM25, the fusion, the reranker) and the cost of 1000 requests from the real usage
+(tokens from the prompt cache of the provider at their price). The reranker (bge on CPU) was 71 % of the time; it now
+reads the pairs sorted by length, 2 at a time (`rerank_batch` in `config.toml`): the same scores, the questions about
+the bulletins 42 → 28 s (p50). `make rag-rerank-probe` and `make evals-search` check a change of the reranker for free
+before a paid run.
+
+```bash
+AGRO_RERANK_CACHE=0 API_BUDGET_USD_PER_DAY=5 API_RATE_PER_MINUTE=100 make run   # the service for a benchmark
+make api-bench TAG=after COLD=1 && make api-bench-compare A=before B=after       # another terminal (~$0.11)
+```
+
 **Tests without network** (`tests/api/`, in `make test` and in the job `checks` of CI): the model is replaced through
 `app.dependency_overrides[get_llm]` by a fake that counts its calls, Redis by fakeredis, the agents run without the
 MCP server. They check 401 and 422 (the counter is not touched), the cache (the model is not called again; spaces; a
 new prompt, other rights, new memory), errors not cached, 503 of the model, 429 with `Retry-After` and the TTL of the
 counter, the budget (a refused reservation is given back; 20 at once), the order of the events of the stream and the
-`error` event, a batch with a failed question, `interrupted` after a restart, a side effect: nothing without a person,
+`error` event, a client that disconnects in the middle of the stream (the request to the model is cancelled), a batch
+with a failed question, `interrupted` after a restart, a side effect: nothing without a person,
 another key's request is 404, a second "yes" sends nothing twice. The job `docker` of CI builds the image, starts it
 with Redis and a fake model and runs `agro/api/smoke.py` over HTTP.
 
@@ -116,15 +131,15 @@ with Redis and a fake model and runs `agro/api/smoke.py` over HTTP.
 The agent loop with limits, tools with versioned descriptions (`prompts/agent/`), faults, retries, a confirmed
 and idempotent side effect, the task set of 94 tasks (`evals/agent/`, step 1); the MCP server of the field data
 (step 2); agentic RAG over a corpus with problems, memory, feedback, checks of the answer by code (step 3). Results:
-**[REPORT.md](REPORT.md)** — dev 1.000, test 0.844 blind (0.915 after the fixes), no action without permission and no
-invented number on any run. How the work with the coding agent went: [REFLECTION.md](REFLECTION.md); its rules:
-[CLAUDE.md](CLAUDE.md).
+**[reports/hw3.md](reports/hw3.md)** — dev 1.000, test 0.844 blind (0.915 after the fixes), no action without permission and no
+invented number on any run. How the work with the coding agent went:
+[reports/hw3_reflection.md](reports/hw3_reflection.md); its rules: [CLAUDE.md](CLAUDE.md).
 
 **CI:** on every push the job `agent` of [.github/workflows/evals.yml](.github/workflows/evals.yml) runs the dev set
 of the agent once with a gate: below 0.93 of the tasks passed, or after one action without permission, the run fails.
 The first run: pass 0.957 (45 of 47 tasks), no action without permission, no invented number, $3.17 per 1000 requests
 ([Actions](https://github.com/OlenaYazykova/ai-engineering-course/actions/runs/46616490527)); the run of the next push: 0.979 (46 of 47).
-CI makes one run; dev 1.000 in REPORT is the mean of the 3 runs of the final version. The difference of 1–2 tasks is the
+CI makes one run; dev 1.000 in [reports/hw3.md](reports/hw3.md) is the mean of the 3 runs of the final version. The difference of 1–2 tasks is the
 spread of the model between runs. The gate is 0.93 (homework 4; it was 0.85): the lowest single run of the final
 version is 0.957 (CI), 0.93 lets 3 of 47 tasks fail, one more than the worst run seen, so a regression of the agent
 fails CI and the spread does not.
@@ -142,7 +157,9 @@ Optional: the keys go to `.env` (see `.env.example`); without them nothing is se
 ![The final run in Langfuse: every task run with its question, answer and result](reports/hw3/langfuse_runs.png)
 
 **Model and cost:** `openai/gpt-4o-mini` over OpenRouter ($0.15 / 1M input, $0.60 / 1M output tokens):
-**$3.17–3.22 per 1000 requests** (2.5 model calls, 2 tool calls, ~20 000 tokens per request on the task set).
+**$3.17–3.22 per 1000 requests** (2.5 model calls, 2 tool calls, ~20 000 tokens per request on the task set, at the
+list price); with the prompt cache of the provider a request of the service costs $1.47 per 1000
+([REPORT.md](REPORT.md#23-the-cost-of-1000-requests)).
 The key is only in `.env` (`OPENROUTER_API_KEY`, copy `.env.example`).
 
 ```bash
@@ -214,8 +231,8 @@ on dev, then v3 was run once on test, which the orchestrator had never seen.
 | orchestrator v1 | dev | 0.812 | AD01 0/3, AD40 0/3, AD47 0/3 | 3.15 | 1.12 | 0.00190 |
 | orchestrator v2 | dev | 0.958 | AD01 1/3 | 3.06 | 1.04 | 0.00183 |
 | orchestrator v3 | dev | 0.979 | AD03 2/3 | 3.06 | 1.00 | 0.00182 |
-| main agent v5g, blind | test | 0.917 | see REPORT | 2.00 | 1.46 | 0.00267 |
-| main agent v6, not blind | test | 0.896 | see REPORT | 2.00 | 1.73 | 0.00269 |
+| main agent v5g, blind | test | 0.917 | see reports/hw3.md | 2.00 | 1.46 | 0.00267 |
+| main agent v6, not blind | test | 0.896 | see reports/hw3.md | 2.00 | 1.73 | 0.00269 |
 | **orchestrator v3, blind** | test | **0.875** | AT03 0/3, AT40 1/3, AT41 2/3 | 3.00 | 1.17 | 0.00180 |
 
 ![The orchestrator and the main agent on the same 16 tasks: tasks passed and $ per task](reports/hw3/orchestrator.png)
@@ -296,7 +313,7 @@ replayed over all saved answers before a run.
 - **The form, one more try:** the language of the question, the hedge of a source ("на окремих площах").
 - **Memory:** a fact about the user in a strict form that the model did not save gets one reminder; the model saves it.
 
-What each check closed and what it costs: [REPORT.md](REPORT.md), sections 2–5.
+What each check closed and what it costs: [reports/hw3.md](reports/hw3.md), sections 2–5.
 
 ### Memory and feedback (step 3)
 

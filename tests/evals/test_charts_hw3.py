@@ -1,4 +1,4 @@
-"""Homework 3: the charts of REPORT.md and README.md are drawn from result files (synthetic ones here)."""
+"""Homework 3: the charts of reports/hw3.md and README.md are drawn from result files (synthetic ones here)."""
 
 import json
 import sys

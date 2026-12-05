@@ -570,3 +570,27 @@ def test_a_report_with_numbers_no_tool_returned_is_not_sent(ctx):
     llm = ScriptedLLM([call("list_bulletins", {}), call("send_report", REPORT, "c2"), answer("Надіслано.")])
     t = turn(llm, ctx, question=q, confirm=lambda n, a: True, funcs={"list_bulletins": lambda a, c: BULLETINS | found})
     assert t["tool_calls"][1]["status"] == "ok" and len(ctx.outbox.rows()) == 1
+
+
+def test_the_stages_inside_a_tool_go_into_its_record(tmp_path):
+    """A tool that measured its stages (search_bulletins: queue, embeddings, BM25, rerank) leaves them in
+    ctx.cache["tool_stages"]; the executor moves them into the record of the call (the trace, the stream)."""
+    def staged(args, ctx):
+        ctx.cache["tool_stages"] = {"queue_ms": 3, "rerank_ms": 120, "rerank_pairs": 20}
+        return {"source": "corpus", "bulletins": []}
+    ctx = ToolContext(settings=SETTINGS, outbox=Outbox(tmp_path / "o.sqlite"))
+    rec = execute("list_bulletins", "{}", {"list_bulletins": staged}, ctx)
+    assert rec["stages"] == {"queue_ms": 3, "rerank_ms": 120, "rerank_pairs": 20}
+    assert "tool_stages" not in ctx.cache
+
+
+def test_the_retriever_sums_the_times_of_its_stages_per_thread():
+    from agro.rag.search import Retriever
+
+    r = Retriever.__new__(Retriever)
+    r._add("rerank_ms", 5.0)                                                  # not started: nothing is kept
+    r.timings_start()
+    r._add("rerank_ms", 10.4)
+    r._add("rerank_ms", 20.3)
+    r._add("rerank_pairs", 20)
+    assert r.timings() == {"rerank_ms": 31, "rerank_pairs": 20}

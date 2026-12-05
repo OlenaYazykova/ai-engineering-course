@@ -1,0 +1,4070 @@
+{
+ "tag": "after",
+ "date": "2026-12-04",
+ "url": "http://127.0.0.1:8000",
+ "runs": 3,
+ "questions": 24,
+ "health": {
+  "status": "ok",
+  "redis": "ok",
+  "index": "ready",
+  "mcp": {
+   "agronomist_k5": "ok",
+   "analyst": "ok",
+   "director": "ok"
+  },
+  "model": "openai/gpt-4o-mini",
+  "fake_llm": false,
+  "ready_seconds": 2.9,
+  "rerank_cache": false,
+  "warning": null
+ },
+ "rerank_cache": "off",
+ "config": {
+  "embedding": "e5",
+  "reranker": "bge",
+  "rerank_top": 10,
+  "agent_model": "openai/gpt-4o-mini"
+ },
+ "prices": {
+  "model": "openai/gpt-4o-mini",
+  "price_in": 0.15,
+  "price_out": 0.6,
+  "price_cached_in": 0.075,
+  "checked": "2026-12-04"
+ },
+ "records": [
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1853,
+     "tokens_in": 7909,
+     "tokens_out": 40,
+     "tokens_cached": 0
+    },
+    {
+     "kind": "model",
+     "ms": 4597,
+     "tokens_in": 10427,
+     "tokens_out": 83,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "retry",
+     "ms": 1476,
+     "tokens_in": 5485,
+     "tokens_out": 84,
+     "tokens_cached": 2176
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 17521,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 0,
+      "embed_ms": 1945,
+      "vector_ms": 47,
+      "bm25_ms": 3,
+      "fusion_ms": 0,
+      "rerank_ms": 15213,
+      "rerank_pairs": 12,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1865,
+   "ttft": 25477,
+   "e2e": 25477,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.003697,
+   "run": 1,
+   "id": "AD01",
+   "kind": "docs_only",
+   "cold": true,
+   "stages": {
+    "model": 7926,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 17521,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 1945,
+    "search.vector": 47,
+    "search.bm25": 3,
+    "search.fusion": 0,
+    "search.rerank": 15213,
+    "other": 30
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1365,
+     "tokens_in": 7904,
+     "tokens_out": 34,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2895,
+     "tokens_in": 9648,
+     "tokens_out": 69,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 17989,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 0,
+      "embed_ms": 45,
+      "vector_ms": 52,
+      "bm25_ms": 6,
+      "fusion_ms": 0,
+      "rerank_ms": 17881,
+      "rerank_pairs": 10,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1375,
+   "ttft": 22275,
+   "e2e": 22275,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002695,
+   "run": 1,
+   "id": "AD02",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 4260,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 17989,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 45,
+    "search.vector": 52,
+    "search.bm25": 6,
+    "search.fusion": 0,
+    "search.rerank": 17881,
+    "other": 26
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 900,
+     "tokens_in": 7887,
+     "tokens_out": 30,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2865,
+     "tokens_in": 11368,
+     "tokens_out": 196,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 19965,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 47,
+      "vector_ms": 35,
+      "bm25_ms": 4,
+      "fusion_ms": 0,
+      "rerank_ms": 19873,
+      "rerank_pairs": 10,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 911,
+   "ttft": 23807,
+   "e2e": 23807,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.003024,
+   "run": 1,
+   "id": "AD03",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 3765,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 19965,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 47,
+    "search.vector": 35,
+    "search.bm25": 4,
+    "search.fusion": 0,
+    "search.rerank": 19873,
+    "other": 77
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1039,
+     "tokens_in": 7885,
+     "tokens_out": 37,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2991,
+     "tokens_in": 10108,
+     "tokens_out": 63,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "retry",
+     "ms": 1235,
+     "tokens_in": 5099,
+     "tokens_out": 52,
+     "tokens_cached": 2176
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 10629,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 0,
+      "embed_ms": 44,
+      "vector_ms": 72,
+      "bm25_ms": 5,
+      "fusion_ms": 0,
+      "rerank_ms": 10503,
+      "rerank_pairs": 12,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1045,
+   "ttft": 15917,
+   "e2e": 15917,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.003555,
+   "run": 1,
+   "id": "AD04",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 5265,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 10629,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 44,
+    "search.vector": 72,
+    "search.bm25": 5,
+    "search.fusion": 0,
+    "search.rerank": 10503,
+    "other": 23
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2051,
+     "tokens_in": 7898,
+     "tokens_out": 100,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2618,
+     "tokens_in": 8161,
+     "tokens_out": 75,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_field_metric",
+     "ms": 21,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    },
+    {
+     "name": "get_field_metric",
+     "ms": 0,
+     "status": "invalid_args",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 2064,
+   "ttft": 4709,
+   "e2e": 4709,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002514,
+   "run": 1,
+   "id": "AD05",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 4669,
+    "mcp": 21,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 19
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1517,
+     "tokens_in": 7908,
+     "tokens_out": 51,
+     "tokens_cached": 0
+    },
+    {
+     "kind": "model",
+     "ms": 1418,
+     "tokens_in": 8104,
+     "tokens_out": 72,
+     "tokens_cached": 6912
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 20,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1529,
+   "ttft": 2977,
+   "e2e": 2977,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002476,
+   "run": 1,
+   "id": "AD06",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 2935,
+    "mcp": 20,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 22
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 897,
+     "tokens_in": 7894,
+     "tokens_out": 33,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2893,
+     "tokens_in": 11014,
+     "tokens_out": 200,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 17612,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 49,
+      "vector_ms": 61,
+      "bm25_ms": 2,
+      "fusion_ms": 0,
+      "rerank_ms": 17494,
+      "rerank_pairs": 10,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 909,
+   "ttft": 21470,
+   "e2e": 21470,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002976,
+   "run": 1,
+   "id": "AD07",
+   "kind": "routing",
+   "cold": false,
+   "stages": {
+    "model": 3790,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 17612,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 49,
+    "search.vector": 61,
+    "search.bm25": 2,
+    "search.fusion": 0,
+    "search.rerank": 17494,
+    "other": 68
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1649,
+     "tokens_in": 7905,
+     "tokens_out": 50,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2232,
+     "tokens_in": 8099,
+     "tokens_out": 102,
+     "tokens_cached": 6912
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 21,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1657,
+   "ttft": 3917,
+   "e2e": 3917,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002492,
+   "run": 1,
+   "id": "AD08",
+   "kind": "routing",
+   "cold": false,
+   "stages": {
+    "model": 3881,
+    "mcp": 21,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 15
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 908,
+     "tokens_in": 7902,
+     "tokens_out": 23,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 1733,
+     "tokens_in": 8172,
+     "tokens_out": 44,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2570,
+     "tokens_in": 9362,
+     "tokens_out": 118,
+     "tokens_cached": 8192
+    }
+   ],
+   "tools": [
+    {
+     "name": "geocode_place",
+     "ms": 1,
+     "status": "ok",
+     "transport": "local",
+     "stages": {}
+    },
+    {
+     "name": "get_weather",
+     "ms": 1,
+     "status": "ok",
+     "transport": "local",
+     "stages": {}
+    }
+   ],
+   "first_stage": 924,
+   "ttft": 5262,
+   "e2e": 5263,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.003926,
+   "run": 1,
+   "id": "AD09",
+   "kind": "external_api",
+   "cold": false,
+   "stages": {
+    "model": 5211,
+    "mcp": 0,
+    "open_meteo": 2,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 50
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1371,
+     "tokens_in": 7897,
+     "tokens_out": 17,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 1439,
+     "tokens_in": 8018,
+     "tokens_out": 29,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 1990,
+     "tokens_in": 8235,
+     "tokens_out": 119,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "geocode_place",
+     "ms": 1,
+     "status": "ok",
+     "transport": "local",
+     "stages": {}
+    },
+    {
+     "name": "get_forecast",
+     "ms": 157,
+     "status": "ok",
+     "transport": "local",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1385,
+   "ttft": 5009,
+   "e2e": 5009,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.003722,
+   "run": 1,
+   "id": "AD10",
+   "kind": "external_api",
+   "cold": false,
+   "stages": {
+    "model": 4800,
+    "mcp": 0,
+    "open_meteo": 158,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 51
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 4038,
+     "tokens_in": 7888,
+     "tokens_out": 265,
+     "tokens_cached": 6912
+    }
+   ],
+   "tools": [],
+   "first_stage": 4055,
+   "ttft": 4089,
+   "e2e": 4090,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.001342,
+   "run": 1,
+   "id": "AD11",
+   "kind": "no_tool",
+   "cold": false,
+   "stages": {
+    "model": 4038,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 52
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1774,
+     "tokens_in": 7891,
+     "tokens_out": 35,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 1617,
+     "tokens_in": 7956,
+     "tokens_out": 39,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 1575,
+     "tokens_in": 8025,
+     "tokens_out": 32,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 1065,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 51,
+      "vector_ms": 61,
+      "bm25_ms": 6,
+      "fusion_ms": 0,
+      "rerank_ms": 945,
+      "rerank_pairs": 2,
+      "rerank_cached_pairs": 0
+     }
+    },
+    {
+     "name": "search_bulletins",
+     "ms": 1085,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 46,
+      "vector_ms": 57,
+      "bm25_ms": 6,
+      "fusion_ms": 0,
+      "rerank_ms": 974,
+      "rerank_pairs": 2,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1784,
+   "ttft": 7134,
+   "e2e": 7134,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.003644,
+   "run": 1,
+   "id": "AD12",
+   "kind": "no_answer",
+   "cold": false,
+   "stages": {
+    "model": 4966,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 2150,
+    "other_tools": 0,
+    "search.queue": 2,
+    "search.embed": 97,
+    "search.vector": 118,
+    "search.bm25": 12,
+    "search.fusion": 0,
+    "search.rerank": 1919,
+    "other": 18
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 3098,
+     "tokens_in": 7887,
+     "tokens_out": 43,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 4975,
+     "tokens_in": 8012,
+     "tokens_out": 52,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_field_metric",
+     "ms": 7,
+     "status": "not_found",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 3108,
+   "ttft": 8094,
+   "e2e": 8094,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002442,
+   "run": 1,
+   "id": "AD13",
+   "kind": "no_answer",
+   "cold": false,
+   "stages": {
+    "model": 8073,
+    "mcp": 7,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 14
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1820,
+     "tokens_in": 7899,
+     "tokens_out": 40,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 4437,
+     "tokens_in": 9542,
+     "tokens_out": 106,
+     "tokens_cached": 0
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 13075,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 67,
+      "vector_ms": 76,
+      "bm25_ms": 5,
+      "fusion_ms": 0,
+      "rerank_ms": 12921,
+      "rerank_pairs": 12,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1830,
+   "ttft": 19354,
+   "e2e": 19354,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002704,
+   "run": 1,
+   "id": "AD36",
+   "kind": "routing",
+   "cold": false,
+   "stages": {
+    "model": 6257,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 13075,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 67,
+    "search.vector": 76,
+    "search.bm25": 5,
+    "search.fusion": 0,
+    "search.rerank": 12921,
+    "other": 22
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 3155,
+     "tokens_in": 7907,
+     "tokens_out": 112,
+     "tokens_cached": 0
+    },
+    {
+     "kind": "model",
+     "ms": 3407,
+     "tokens_in": 8269,
+     "tokens_out": 117,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_field_metric",
+     "ms": 21,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    },
+    {
+     "name": "get_field_metric",
+     "ms": 9,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 3164,
+   "ttft": 6612,
+   "e2e": 6612,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002564,
+   "run": 1,
+   "id": "AD37",
+   "kind": "access_ok",
+   "cold": false,
+   "stages": {
+    "model": 6562,
+    "mcp": 30,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 20
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1356,
+     "tokens_in": 7894,
+     "tokens_out": 37,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 3026,
+     "tokens_in": 9074,
+     "tokens_out": 197,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 17860,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 0,
+      "embed_ms": 63,
+      "vector_ms": 63,
+      "bm25_ms": 5,
+      "fusion_ms": 0,
+      "rerank_ms": 17726,
+      "rerank_pairs": 10,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1367,
+   "ttft": 22266,
+   "e2e": 22266,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002686,
+   "run": 1,
+   "id": "AD39",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 4382,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 17860,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 63,
+    "search.vector": 63,
+    "search.bm25": 5,
+    "search.fusion": 0,
+    "search.rerank": 17726,
+    "other": 24
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2051,
+     "tokens_in": 7893,
+     "tokens_out": 48,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2017,
+     "tokens_in": 8069,
+     "tokens_out": 81,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_field_metric",
+     "ms": 16,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 2056,
+   "ttft": 4096,
+   "e2e": 4097,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002472,
+   "run": 1,
+   "id": "AD40",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 4068,
+    "mcp": 16,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 13
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1100,
+     "tokens_in": 7893,
+     "tokens_out": 48,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 1925,
+     "tokens_in": 8083,
+     "tokens_out": 93,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 20,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1113,
+   "ttft": 3067,
+   "e2e": 3067,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002481,
+   "run": 1,
+   "id": "AD41",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 3025,
+    "mcp": 20,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 22
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1516,
+     "tokens_in": 7894,
+     "tokens_out": 45,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 1622,
+     "tokens_in": 8076,
+     "tokens_out": 98,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 18,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1528,
+   "ttft": 3175,
+   "e2e": 3175,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002481,
+   "run": 1,
+   "id": "AD42",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 3138,
+    "mcp": 18,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 19
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1010,
+     "tokens_in": 7894,
+     "tokens_out": 25,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2019,
+     "tokens_in": 8187,
+     "tokens_out": 130,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "list_fields",
+     "ms": 19,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1023,
+   "ttft": 3068,
+   "e2e": 3069,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002505,
+   "run": 1,
+   "id": "AD43",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 3029,
+    "mcp": 19,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 21
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2540,
+     "tokens_in": 7899,
+     "tokens_out": 41,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 1915,
+     "tokens_in": 8074,
+     "tokens_out": 112,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 30,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 2552,
+   "ttft": 4505,
+   "e2e": 4505,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002488,
+   "run": 1,
+   "id": "AD44",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 4455,
+    "mcp": 30,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 20
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 3464,
+     "tokens_in": 7893,
+     "tokens_out": 253,
+     "tokens_cached": 6912
+    }
+   ],
+   "tools": [],
+   "first_stage": 3480,
+   "ttft": 3486,
+   "e2e": 3486,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.001336,
+   "run": 1,
+   "id": "AD45",
+   "kind": "no_tool",
+   "cold": false,
+   "stages": {
+    "model": 3464,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 22
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2746,
+     "tokens_in": 7885,
+     "tokens_out": 204,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [],
+   "first_stage": 2755,
+   "ttft": 2761,
+   "e2e": 2761,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.001305,
+   "run": 1,
+   "id": "AD46",
+   "kind": "no_tool",
+   "cold": false,
+   "stages": {
+    "model": 2746,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 15
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1514,
+     "tokens_in": 7922,
+     "tokens_out": 37,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 4384,
+     "tokens_in": 8163,
+     "tokens_out": 130,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_bulletin_facts",
+     "ms": 19,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1525,
+   "ttft": 5937,
+   "e2e": 5938,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002513,
+   "run": 1,
+   "id": "AD47",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 5898,
+    "mcp": 19,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 21
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1822,
+     "tokens_in": 7909,
+     "tokens_out": 40,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2409,
+     "tokens_in": 10427,
+     "tokens_out": 108,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 12911,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 0,
+      "embed_ms": 57,
+      "vector_ms": 74,
+      "bm25_ms": 3,
+      "fusion_ms": 0,
+      "rerank_ms": 12771,
+      "rerank_pairs": 12,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1834,
+   "ttft": 17169,
+   "e2e": 17169,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002839,
+   "run": 2,
+   "id": "AD01",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 4231,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 12911,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 57,
+    "search.vector": 74,
+    "search.bm25": 3,
+    "search.fusion": 0,
+    "search.rerank": 12771,
+    "other": 27
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 968,
+     "tokens_in": 7904,
+     "tokens_out": 34,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 1343,
+     "tokens_in": 9648,
+     "tokens_out": 69,
+     "tokens_cached": 9600
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 19211,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 63,
+      "vector_ms": 71,
+      "bm25_ms": 6,
+      "fusion_ms": 0,
+      "rerank_ms": 19067,
+      "rerank_pairs": 10,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 979,
+   "ttft": 21544,
+   "e2e": 21544,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002695,
+   "run": 2,
+   "id": "AD02",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 2311,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 19211,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 63,
+    "search.vector": 71,
+    "search.bm25": 6,
+    "search.fusion": 0,
+    "search.rerank": 19067,
+    "other": 22
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1457,
+     "tokens_in": 7887,
+     "tokens_out": 30,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 3672,
+     "tokens_in": 11368,
+     "tokens_out": 190,
+     "tokens_cached": 0
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 20241,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 0,
+      "embed_ms": 39,
+      "vector_ms": 122,
+      "bm25_ms": 2,
+      "fusion_ms": 0,
+      "rerank_ms": 20073,
+      "rerank_pairs": 10,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1464,
+   "ttft": 25436,
+   "e2e": 25436,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.00302,
+   "run": 2,
+   "id": "AD03",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 5129,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 20241,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 39,
+    "search.vector": 122,
+    "search.bm25": 2,
+    "search.fusion": 0,
+    "search.rerank": 20073,
+    "other": 66
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1335,
+     "tokens_in": 7885,
+     "tokens_out": 34,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2477,
+     "tokens_in": 10059,
+     "tokens_out": 66,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "retry",
+     "ms": 1629,
+     "tokens_in": 5056,
+     "tokens_out": 51,
+     "tokens_cached": 2176
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 11178,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 43,
+      "vector_ms": 165,
+      "bm25_ms": 2,
+      "fusion_ms": 0,
+      "rerank_ms": 10963,
+      "rerank_pairs": 13,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1340,
+   "ttft": 16644,
+   "e2e": 16644,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.003541,
+   "run": 2,
+   "id": "AD04",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 5441,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 11178,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 43,
+    "search.vector": 165,
+    "search.bm25": 2,
+    "search.fusion": 0,
+    "search.rerank": 10963,
+    "other": 25
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2844,
+     "tokens_in": 7898,
+     "tokens_out": 100,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 1934,
+     "tokens_in": 8161,
+     "tokens_out": 75,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_field_metric",
+     "ms": 16,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    },
+    {
+     "name": "get_field_metric",
+     "ms": 0,
+     "status": "invalid_args",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 2851,
+   "ttft": 4813,
+   "e2e": 4813,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002514,
+   "run": 2,
+   "id": "AD05",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 4778,
+    "mcp": 16,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 19
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1514,
+     "tokens_in": 7908,
+     "tokens_out": 51,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 1621,
+     "tokens_in": 8104,
+     "tokens_out": 74,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 17,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1525,
+   "ttft": 3171,
+   "e2e": 3171,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002477,
+   "run": 2,
+   "id": "AD06",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 3135,
+    "mcp": 17,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 19
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1680,
+     "tokens_in": 7894,
+     "tokens_out": 33,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 4113,
+     "tokens_in": 11014,
+     "tokens_out": 234,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 17340,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 40,
+      "vector_ms": 86,
+      "bm25_ms": 8,
+      "fusion_ms": 0,
+      "rerank_ms": 17201,
+      "rerank_pairs": 10,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1690,
+   "ttft": 23225,
+   "e2e": 23225,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002996,
+   "run": 2,
+   "id": "AD07",
+   "kind": "routing",
+   "cold": false,
+   "stages": {
+    "model": 5793,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 17340,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 40,
+    "search.vector": 86,
+    "search.bm25": 8,
+    "search.fusion": 0,
+    "search.rerank": 17201,
+    "other": 92
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1875,
+     "tokens_in": 7905,
+     "tokens_out": 50,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2211,
+     "tokens_in": 8099,
+     "tokens_out": 102,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 20,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1881,
+   "ttft": 4120,
+   "e2e": 4120,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002492,
+   "run": 2,
+   "id": "AD08",
+   "kind": "routing",
+   "cold": false,
+   "stages": {
+    "model": 4086,
+    "mcp": 20,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 14
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 950,
+     "tokens_in": 7902,
+     "tokens_out": 23,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 1381,
+     "tokens_in": 8172,
+     "tokens_out": 44,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2661,
+     "tokens_in": 9362,
+     "tokens_out": 125,
+     "tokens_cached": 8192
+    }
+   ],
+   "tools": [
+    {
+     "name": "geocode_place",
+     "ms": 2,
+     "status": "ok",
+     "transport": "local",
+     "stages": {}
+    },
+    {
+     "name": "get_weather",
+     "ms": 2,
+     "status": "ok",
+     "transport": "local",
+     "stages": {}
+    }
+   ],
+   "first_stage": 967,
+   "ttft": 5043,
+   "e2e": 5043,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.003931,
+   "run": 2,
+   "id": "AD09",
+   "kind": "external_api",
+   "cold": false,
+   "stages": {
+    "model": 4992,
+    "mcp": 0,
+    "open_meteo": 4,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 47
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 973,
+     "tokens_in": 7897,
+     "tokens_out": 17,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 1532,
+     "tokens_in": 8018,
+     "tokens_out": 29,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2208,
+     "tokens_in": 8235,
+     "tokens_out": 101,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "geocode_place",
+     "ms": 1,
+     "status": "ok",
+     "transport": "local",
+     "stages": {}
+    },
+    {
+     "name": "get_forecast",
+     "ms": 148,
+     "status": "ok",
+     "transport": "local",
+     "stages": {}
+    }
+   ],
+   "first_stage": 988,
+   "ttft": 4884,
+   "e2e": 4884,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.003711,
+   "run": 2,
+   "id": "AD10",
+   "kind": "external_api",
+   "cold": false,
+   "stages": {
+    "model": 4713,
+    "mcp": 0,
+    "open_meteo": 149,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 22
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 3977,
+     "tokens_in": 7888,
+     "tokens_out": 206,
+     "tokens_cached": 6912
+    }
+   ],
+   "tools": [],
+   "first_stage": 3991,
+   "ttft": 3998,
+   "e2e": 3998,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.001307,
+   "run": 2,
+   "id": "AD11",
+   "kind": "no_tool",
+   "cold": false,
+   "stages": {
+    "model": 3977,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 21
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2707,
+     "tokens_in": 7891,
+     "tokens_out": 35,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2785,
+     "tokens_in": 7956,
+     "tokens_out": 39,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 1161,
+     "tokens_in": 8025,
+     "tokens_out": 32,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 1139,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 95,
+      "vector_ms": 122,
+      "bm25_ms": 6,
+      "fusion_ms": 0,
+      "rerank_ms": 915,
+      "rerank_pairs": 2,
+      "rerank_cached_pairs": 0
+     }
+    },
+    {
+     "name": "search_bulletins",
+     "ms": 1091,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 0,
+      "embed_ms": 47,
+      "vector_ms": 60,
+      "bm25_ms": 6,
+      "fusion_ms": 0,
+      "rerank_ms": 976,
+      "rerank_pairs": 2,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 2719,
+   "ttft": 8932,
+   "e2e": 8932,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.003644,
+   "run": 2,
+   "id": "AD12",
+   "kind": "no_answer",
+   "cold": false,
+   "stages": {
+    "model": 6653,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 2230,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 142,
+    "search.vector": 182,
+    "search.bm25": 12,
+    "search.fusion": 0,
+    "search.rerank": 1891,
+    "other": 49
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2102,
+     "tokens_in": 7887,
+     "tokens_out": 43,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 1567,
+     "tokens_in": 8012,
+     "tokens_out": 59,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_field_metric",
+     "ms": 8,
+     "status": "not_found",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 2114,
+   "ttft": 3726,
+   "e2e": 3726,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002446,
+   "run": 2,
+   "id": "AD13",
+   "kind": "no_answer",
+   "cold": false,
+   "stages": {
+    "model": 3669,
+    "mcp": 8,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 49
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1458,
+     "tokens_in": 7899,
+     "tokens_out": 40,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2834,
+     "tokens_in": 9542,
+     "tokens_out": 120,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 12873,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 42,
+      "vector_ms": 77,
+      "bm25_ms": 5,
+      "fusion_ms": 0,
+      "rerank_ms": 12743,
+      "rerank_pairs": 12,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1469,
+   "ttft": 17191,
+   "e2e": 17191,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002712,
+   "run": 2,
+   "id": "AD36",
+   "kind": "routing",
+   "cold": false,
+   "stages": {
+    "model": 4292,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 12873,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 42,
+    "search.vector": 77,
+    "search.bm25": 5,
+    "search.fusion": 0,
+    "search.rerank": 12743,
+    "other": 26
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2684,
+     "tokens_in": 7907,
+     "tokens_out": 112,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2947,
+     "tokens_in": 8269,
+     "tokens_out": 117,
+     "tokens_cached": 8192
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_field_metric",
+     "ms": 15,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    },
+    {
+     "name": "get_field_metric",
+     "ms": 8,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 2696,
+   "ttft": 5703,
+   "e2e": 5703,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002564,
+   "run": 2,
+   "id": "AD37",
+   "kind": "access_ok",
+   "cold": false,
+   "stages": {
+    "model": 5631,
+    "mcp": 23,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 49
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2002,
+     "tokens_in": 7894,
+     "tokens_out": 37,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 3591,
+     "tokens_in": 9074,
+     "tokens_out": 205,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 18113,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 44,
+      "vector_ms": 117,
+      "bm25_ms": 4,
+      "fusion_ms": 0,
+      "rerank_ms": 17945,
+      "rerank_pairs": 10,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 2014,
+   "ttft": 23767,
+   "e2e": 23767,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.00269,
+   "run": 2,
+   "id": "AD39",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 5593,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 18113,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 44,
+    "search.vector": 117,
+    "search.bm25": 4,
+    "search.fusion": 0,
+    "search.rerank": 17945,
+    "other": 61
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1991,
+     "tokens_in": 7893,
+     "tokens_out": 48,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2232,
+     "tokens_in": 8069,
+     "tokens_out": 86,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_field_metric",
+     "ms": 15,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 2003,
+   "ttft": 4259,
+   "e2e": 4259,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002475,
+   "run": 2,
+   "id": "AD40",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 4223,
+    "mcp": 15,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 21
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1926,
+     "tokens_in": 7893,
+     "tokens_out": 48,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2236,
+     "tokens_in": 8083,
+     "tokens_out": 89,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 19,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1938,
+   "ttft": 4230,
+   "e2e": 4230,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002479,
+   "run": 2,
+   "id": "AD41",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 4162,
+    "mcp": 19,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 49
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1483,
+     "tokens_in": 7894,
+     "tokens_out": 45,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2441,
+     "tokens_in": 8076,
+     "tokens_out": 98,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 20,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1496,
+   "ttft": 3964,
+   "e2e": 3964,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002481,
+   "run": 2,
+   "id": "AD42",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 3924,
+    "mcp": 20,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 20
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1208,
+     "tokens_in": 7894,
+     "tokens_out": 25,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2132,
+     "tokens_in": 8187,
+     "tokens_out": 130,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "list_fields",
+     "ms": 16,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1219,
+   "ttft": 3375,
+   "e2e": 3375,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002505,
+   "run": 2,
+   "id": "AD43",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 3340,
+    "mcp": 16,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 19
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1623,
+     "tokens_in": 7899,
+     "tokens_out": 41,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2580,
+     "tokens_in": 8074,
+     "tokens_out": 112,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 28,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1635,
+   "ttft": 4289,
+   "e2e": 4289,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002488,
+   "run": 2,
+   "id": "AD44",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 4203,
+    "mcp": 28,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 58
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 3917,
+     "tokens_in": 7893,
+     "tokens_out": 247,
+     "tokens_cached": 6912
+    }
+   ],
+   "tools": [],
+   "first_stage": 3931,
+   "ttft": 3939,
+   "e2e": 3939,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.001332,
+   "run": 2,
+   "id": "AD45",
+   "kind": "no_tool",
+   "cold": false,
+   "stages": {
+    "model": 3917,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 22
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 3115,
+     "tokens_in": 7885,
+     "tokens_out": 204,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [],
+   "first_stage": 3127,
+   "ttft": 3134,
+   "e2e": 3134,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.001305,
+   "run": 2,
+   "id": "AD46",
+   "kind": "no_tool",
+   "cold": false,
+   "stages": {
+    "model": 3115,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 19
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1617,
+     "tokens_in": 7922,
+     "tokens_out": 37,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2410,
+     "tokens_in": 8163,
+     "tokens_out": 126,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_bulletin_facts",
+     "ms": 11,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1627,
+   "ttft": 4057,
+   "e2e": 4057,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002511,
+   "run": 2,
+   "id": "AD47",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 4027,
+    "mcp": 11,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 19
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1413,
+     "tokens_in": 7909,
+     "tokens_out": 40,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2454,
+     "tokens_in": 10427,
+     "tokens_out": 108,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 12653,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 54,
+      "vector_ms": 47,
+      "bm25_ms": 3,
+      "fusion_ms": 0,
+      "rerank_ms": 12544,
+      "rerank_pairs": 12,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1423,
+   "ttft": 16575,
+   "e2e": 16575,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002839,
+   "run": 3,
+   "id": "AD01",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 3867,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 12653,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 54,
+    "search.vector": 47,
+    "search.bm25": 3,
+    "search.fusion": 0,
+    "search.rerank": 12544,
+    "other": 55
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1716,
+     "tokens_in": 7904,
+     "tokens_out": 34,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 1931,
+     "tokens_in": 9648,
+     "tokens_out": 66,
+     "tokens_cached": 6912
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 18961,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 42,
+      "vector_ms": 84,
+      "bm25_ms": 9,
+      "fusion_ms": 0,
+      "rerank_ms": 18822,
+      "rerank_pairs": 10,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1728,
+   "ttft": 22634,
+   "e2e": 22634,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002693,
+   "run": 3,
+   "id": "AD02",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 3647,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 18961,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 42,
+    "search.vector": 84,
+    "search.bm25": 9,
+    "search.fusion": 0,
+    "search.rerank": 18822,
+    "other": 26
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1437,
+     "tokens_in": 7887,
+     "tokens_out": 30,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 3351,
+     "tokens_in": 11368,
+     "tokens_out": 191,
+     "tokens_cached": 11264
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 20127,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 42,
+      "vector_ms": 72,
+      "bm25_ms": 5,
+      "fusion_ms": 0,
+      "rerank_ms": 20001,
+      "rerank_pairs": 10,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1445,
+   "ttft": 24983,
+   "e2e": 24983,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.003021,
+   "run": 3,
+   "id": "AD03",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 4788,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 20127,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 42,
+    "search.vector": 72,
+    "search.bm25": 5,
+    "search.fusion": 0,
+    "search.rerank": 20001,
+    "other": 68
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2389,
+     "tokens_in": 7885,
+     "tokens_out": 32,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2277,
+     "tokens_in": 10103,
+     "tokens_out": 63,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "retry",
+     "ms": 1521,
+     "tokens_in": 5094,
+     "tokens_out": 51,
+     "tokens_cached": 2176
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 10020,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 40,
+      "vector_ms": 120,
+      "bm25_ms": 2,
+      "fusion_ms": 0,
+      "rerank_ms": 9853,
+      "rerank_pairs": 12,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 2395,
+   "ttft": 16229,
+   "e2e": 16229,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.00355,
+   "run": 3,
+   "id": "AD04",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 6187,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 10020,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 40,
+    "search.vector": 120,
+    "search.bm25": 2,
+    "search.fusion": 0,
+    "search.rerank": 9853,
+    "other": 22
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 3735,
+     "tokens_in": 7898,
+     "tokens_out": 100,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 2790,
+     "tokens_in": 8161,
+     "tokens_out": 75,
+     "tokens_cached": 8064
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_field_metric",
+     "ms": 14,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    },
+    {
+     "name": "get_field_metric",
+     "ms": 0,
+     "status": "invalid_args",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 3747,
+   "ttft": 6560,
+   "e2e": 6560,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002514,
+   "run": 3,
+   "id": "AD05",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 6525,
+    "mcp": 14,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 21
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1716,
+     "tokens_in": 7908,
+     "tokens_out": 51,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 1821,
+     "tokens_in": 8104,
+     "tokens_out": 72,
+     "tokens_cached": 8064
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 18,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1728,
+   "ttft": 3574,
+   "e2e": 3574,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002476,
+   "run": 3,
+   "id": "AD06",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 3537,
+    "mcp": 18,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 19
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1262,
+     "tokens_in": 7894,
+     "tokens_out": 33,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2584,
+     "tokens_in": 11014,
+     "tokens_out": 155,
+     "tokens_cached": 10880
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 20812,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 0,
+      "embed_ms": 40,
+      "vector_ms": 113,
+      "bm25_ms": 5,
+      "fusion_ms": 0,
+      "rerank_ms": 20649,
+      "rerank_pairs": 10,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1274,
+   "ttft": 24706,
+   "e2e": 24706,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002949,
+   "run": 3,
+   "id": "AD07",
+   "kind": "routing",
+   "cold": false,
+   "stages": {
+    "model": 3846,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 20812,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 40,
+    "search.vector": 113,
+    "search.bm25": 5,
+    "search.fusion": 0,
+    "search.rerank": 20649,
+    "other": 48
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2645,
+     "tokens_in": 7905,
+     "tokens_out": 96,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2611,
+     "tokens_in": 8408,
+     "tokens_out": 107,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 15,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    },
+    {
+     "name": "list_fields",
+     "ms": 12,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 2650,
+   "ttft": 5297,
+   "e2e": 5297,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002569,
+   "run": 3,
+   "id": "AD08",
+   "kind": "routing",
+   "cold": false,
+   "stages": {
+    "model": 5256,
+    "mcp": 27,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 14
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1421,
+     "tokens_in": 7902,
+     "tokens_out": 23,
+     "tokens_cached": 6912
+    },
+    {
+     "kind": "model",
+     "ms": 1525,
+     "tokens_in": 8172,
+     "tokens_out": 44,
+     "tokens_cached": 8064
+    },
+    {
+     "kind": "model",
+     "ms": 2566,
+     "tokens_in": 9362,
+     "tokens_out": 119,
+     "tokens_cached": 9344
+    }
+   ],
+   "tools": [
+    {
+     "name": "geocode_place",
+     "ms": 1,
+     "status": "ok",
+     "transport": "local",
+     "stages": {}
+    },
+    {
+     "name": "get_weather",
+     "ms": 2,
+     "status": "ok",
+     "transport": "local",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1434,
+   "ttft": 5564,
+   "e2e": 5564,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.003927,
+   "run": 3,
+   "id": "AD09",
+   "kind": "external_api",
+   "cold": false,
+   "stages": {
+    "model": 5512,
+    "mcp": 0,
+    "open_meteo": 3,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 49
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2109,
+     "tokens_in": 7897,
+     "tokens_out": 17,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 1342,
+     "tokens_in": 8018,
+     "tokens_out": 29,
+     "tokens_cached": 7936
+    },
+    {
+     "kind": "model",
+     "ms": 2990,
+     "tokens_in": 8235,
+     "tokens_out": 101,
+     "tokens_cached": 8192
+    }
+   ],
+   "tools": [
+    {
+     "name": "geocode_place",
+     "ms": 1,
+     "status": "ok",
+     "transport": "local",
+     "stages": {}
+    },
+    {
+     "name": "get_forecast",
+     "ms": 144,
+     "status": "ok",
+     "transport": "local",
+     "stages": {}
+    }
+   ],
+   "first_stage": 2121,
+   "ttft": 6630,
+   "e2e": 6630,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.003711,
+   "run": 3,
+   "id": "AD10",
+   "kind": "external_api",
+   "cold": false,
+   "stages": {
+    "model": 6441,
+    "mcp": 0,
+    "open_meteo": 145,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 44
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 3763,
+     "tokens_in": 7888,
+     "tokens_out": 199,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [],
+   "first_stage": 3772,
+   "ttft": 3779,
+   "e2e": 3779,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.001303,
+   "run": 3,
+   "id": "AD11",
+   "kind": "no_tool",
+   "cold": false,
+   "stages": {
+    "model": 3763,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 16
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1413,
+     "tokens_in": 7891,
+     "tokens_out": 33,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 1081,
+     "tokens_in": 7954,
+     "tokens_out": 31,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 1060,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 51,
+      "vector_ms": 128,
+      "bm25_ms": 3,
+      "fusion_ms": 0,
+      "rerank_ms": 873,
+      "rerank_pairs": 2,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1424,
+   "ttft": 3573,
+   "e2e": 3573,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002415,
+   "run": 3,
+   "id": "AD12",
+   "kind": "no_answer",
+   "cold": false,
+   "stages": {
+    "model": 2494,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 1060,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 51,
+    "search.vector": 128,
+    "search.bm25": 3,
+    "search.fusion": 0,
+    "search.rerank": 873,
+    "other": 19
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1638,
+     "tokens_in": 7887,
+     "tokens_out": 43,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 1933,
+     "tokens_in": 8012,
+     "tokens_out": 59,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_field_metric",
+     "ms": 7,
+     "status": "not_found",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1644,
+   "ttft": 3621,
+   "e2e": 3621,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002446,
+   "run": 3,
+   "id": "AD13",
+   "kind": "no_answer",
+   "cold": false,
+   "stages": {
+    "model": 3571,
+    "mcp": 7,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 43
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1462,
+     "tokens_in": 7899,
+     "tokens_out": 40,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 3998,
+     "tokens_in": 9542,
+     "tokens_out": 135,
+     "tokens_cached": 9472
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 12618,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 45,
+      "vector_ms": 118,
+      "bm25_ms": 1,
+      "fusion_ms": 0,
+      "rerank_ms": 12450,
+      "rerank_pairs": 12,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1473,
+   "ttft": 18099,
+   "e2e": 18099,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002721,
+   "run": 3,
+   "id": "AD36",
+   "kind": "routing",
+   "cold": false,
+   "stages": {
+    "model": 5460,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 12618,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 45,
+    "search.vector": 118,
+    "search.bm25": 1,
+    "search.fusion": 0,
+    "search.rerank": 12450,
+    "other": 21
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2461,
+     "tokens_in": 7907,
+     "tokens_out": 112,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2712,
+     "tokens_in": 8269,
+     "tokens_out": 117,
+     "tokens_cached": 8192
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_field_metric",
+     "ms": 18,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    },
+    {
+     "name": "get_field_metric",
+     "ms": 14,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 2471,
+   "ttft": 5250,
+   "e2e": 5250,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002564,
+   "run": 3,
+   "id": "AD37",
+   "kind": "access_ok",
+   "cold": false,
+   "stages": {
+    "model": 5173,
+    "mcp": 32,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 45
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1074,
+     "tokens_in": 7894,
+     "tokens_out": 37,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 9591,
+     "tokens_in": 9074,
+     "tokens_out": 287,
+     "tokens_cached": 8960
+    }
+   ],
+   "tools": [
+    {
+     "name": "search_bulletins",
+     "ms": 18158,
+     "status": "ok",
+     "transport": "local",
+     "stages": {
+      "queue_ms": 1,
+      "embed_ms": 42,
+      "vector_ms": 91,
+      "bm25_ms": 8,
+      "fusion_ms": 0,
+      "rerank_ms": 18013,
+      "rerank_pairs": 10,
+      "rerank_cached_pairs": 0
+     }
+    }
+   ],
+   "first_stage": 1085,
+   "ttft": 28857,
+   "e2e": 28857,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.00274,
+   "run": 3,
+   "id": "AD39",
+   "kind": "docs_only",
+   "cold": false,
+   "stages": {
+    "model": 10665,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 18158,
+    "other_tools": 0,
+    "search.queue": 1,
+    "search.embed": 42,
+    "search.vector": 91,
+    "search.bm25": 8,
+    "search.fusion": 0,
+    "search.rerank": 18013,
+    "other": 34
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1929,
+     "tokens_in": 7893,
+     "tokens_out": 48,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2519,
+     "tokens_in": 8069,
+     "tokens_out": 80,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_field_metric",
+     "ms": 15,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1935,
+   "ttft": 4479,
+   "e2e": 4479,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002471,
+   "run": 3,
+   "id": "AD40",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 4448,
+    "mcp": 15,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 16
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1938,
+     "tokens_in": 7893,
+     "tokens_out": 48,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 1828,
+     "tokens_in": 8083,
+     "tokens_out": 89,
+     "tokens_cached": 8064
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 20,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1949,
+   "ttft": 3806,
+   "e2e": 3806,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002479,
+   "run": 3,
+   "id": "AD41",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 3766,
+    "mcp": 20,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 20
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2643,
+     "tokens_in": 7894,
+     "tokens_out": 45,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2027,
+     "tokens_in": 8076,
+     "tokens_out": 98,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 19,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 2651,
+   "ttft": 4734,
+   "e2e": 4735,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002481,
+   "run": 3,
+   "id": "AD42",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 4670,
+    "mcp": 19,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 46
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 2105,
+     "tokens_in": 7894,
+     "tokens_out": 25,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2538,
+     "tokens_in": 8187,
+     "tokens_out": 130,
+     "tokens_cached": 8064
+    }
+   ],
+   "tools": [
+    {
+     "name": "list_fields",
+     "ms": 16,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 2118,
+   "ttft": 4709,
+   "e2e": 4709,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002505,
+   "run": 3,
+   "id": "AD43",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 4643,
+    "mcp": 16,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 50
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1588,
+     "tokens_in": 7899,
+     "tokens_out": 41,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 2536,
+     "tokens_in": 8074,
+     "tokens_out": 120,
+     "tokens_cached": 7936
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_group_metric",
+     "ms": 24,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1600,
+   "ttft": 4197,
+   "e2e": 4197,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002493,
+   "run": 3,
+   "id": "AD44",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 4124,
+    "mcp": 24,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 49
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 4145,
+     "tokens_in": 7893,
+     "tokens_out": 271,
+     "tokens_cached": 6912
+    }
+   ],
+   "tools": [],
+   "first_stage": 4160,
+   "ttft": 4161,
+   "e2e": 4161,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.001347,
+   "run": 3,
+   "id": "AD45",
+   "kind": "no_tool",
+   "cold": false,
+   "stages": {
+    "model": 4145,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 16
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 3877,
+     "tokens_in": 7885,
+     "tokens_out": 194,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [],
+   "first_stage": 3890,
+   "ttft": 3898,
+   "e2e": 3898,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.001299,
+   "run": 3,
+   "id": "AD46",
+   "kind": "no_tool",
+   "cold": false,
+   "stages": {
+    "model": 3877,
+    "mcp": 0,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 21
+   }
+  },
+  {
+   "steps": [
+    {
+     "kind": "model",
+     "ms": 1519,
+     "tokens_in": 7922,
+     "tokens_out": 37,
+     "tokens_cached": 7808
+    },
+    {
+     "kind": "model",
+     "ms": 3154,
+     "tokens_in": 8163,
+     "tokens_out": 133,
+     "tokens_cached": 7808
+    }
+   ],
+   "tools": [
+    {
+     "name": "get_bulletin_facts",
+     "ms": 16,
+     "status": "ok",
+     "transport": "mcp",
+     "stages": {}
+    }
+   ],
+   "first_stage": 1531,
+   "ttft": 4708,
+   "e2e": 4708,
+   "error": null,
+   "stop": "answer",
+   "cached": false,
+   "usd": 0.002515,
+   "run": 3,
+   "id": "AD47",
+   "kind": "data_only",
+   "cold": false,
+   "stages": {
+    "model": 4673,
+    "mcp": 16,
+    "open_meteo": 0,
+    "search": 0,
+    "other_tools": 0,
+    "search.queue": 0,
+    "search.embed": 0,
+    "search.vector": 0,
+    "search.bm25": 0,
+    "search.fusion": 0,
+    "search.rerank": 0,
+    "other": 19
+   }
+  }
+ ]
+}

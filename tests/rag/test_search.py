@@ -187,3 +187,47 @@ def test_relative_fusion_keeps_a_confident_vector_hit_first():
     r.fusion = "other"
     with pytest.raises(ValueError):
         r.fuse(vector, bm25)
+
+
+def test_the_reranker_reads_the_first_words_of_a_candidate():
+    """rerank_max_words (homework 4, step 2): the time of the reranker grows with the length of the pair."""
+    from agro.rag.search import first_words
+
+    text = "Title | period: 2024-07\n" + " ".join(f"w{i}" for i in range(300))
+    assert first_words(text, 0) == text
+    assert first_words(text, 6) == "Title | period: 2024-07 w0 w1"
+    assert first_words("short text", 100) == "short text"
+
+
+def test_the_probe_of_the_reranker_counts_padding_and_keeps_the_order_of_the_scores():
+    from agro.rag.rerank_probe import padded, sorted_scores, top5
+
+    assert padded([10, 50, 20, 40], batch=4, sort=False) == 200          # one batch: every pair as long as 50
+    assert padded([10, 50, 20, 40], batch=2, sort=True) == 2 * 20 + 2 * 50
+    assert top5([0.1, 0.9, 0.5, 0.3, 0.7, 0.2]) == [1, 4, 2, 3, 5]
+
+    class Encoder:                     # a score per text; batches as asked
+        def rerank(self, query, texts, batch_size=64):
+            self.batches = batch_size
+            return [len(t) / 100 for t in texts]
+    texts = ["ccc", "a", "bbbbb", "dd"]
+    assert sorted_scores(Encoder(), "q", texts, 2) == [0.03, 0.01, 0.05, 0.02]   # back in the order of the texts
+
+
+def test_sorted_batches_give_the_scores_in_the_order_of_the_candidates():
+    """rerank_batch (homework 4, step 2): the pairs go to the reranker shortest first, the scores come back in the
+    order of the candidates, the same as from one batch."""
+    from agro.rag.search import rerank_sorted
+
+    class Encoder:
+        def __init__(self):
+            self.calls = []
+
+        def rerank(self, query, texts, batch_size=64):
+            self.calls.append((list(texts), batch_size))
+            return [len(t) / 10 for t in texts]
+    texts = ["cccc", "a", "bbbbbb", "dd", "eee"]
+    enc = Encoder()
+    assert rerank_sorted(enc, "q", texts, 0) == [0.4, 0.1, 0.6, 0.2, 0.3] and enc.calls[-1][1] == 64
+    assert rerank_sorted(enc, "q", texts, 2) == [0.4, 0.1, 0.6, 0.2, 0.3]
+    assert enc.calls[-1] == (["a", "dd", "eee", "cccc", "bbbbbb"], 2)                # shortest first, by 2

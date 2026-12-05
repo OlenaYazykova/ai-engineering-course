@@ -47,6 +47,7 @@ class PendingAction(BaseModel):
 class Usage(BaseModel):
     tokens_in: int = 0
     tokens_out: int = 0
+    tokens_cached: int = 0      # of tokens_in: served from the prompt cache of the provider
     usd: float = 0.0
     steps: int = 0
     tool_calls: int = 0
@@ -162,4 +163,6 @@ class Health(BaseModel):
     mcp: dict[str, str]
     model: str
     fake_llm: bool = False
+    ready_seconds: float | None = None
+    rerank_cache: bool = True       # AGRO_RERANK_CACHE=0: the scores of the reranker are computed every time
     warning: str | None = None

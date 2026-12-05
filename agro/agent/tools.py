@@ -33,6 +33,7 @@ import csv
 import hashlib
 import inspect
 import json
+import time
 import weakref
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -174,8 +175,15 @@ class SearchResult(Result):
 async def search_bulletins(args: SearchArgs, ctx: ToolContext) -> dict:
     """In a thread, one search at a time (SearchQueue). A missing index stops a command of the terminal with
     SystemExit; in a server it is an error of the tool, not the end of the process."""
+    t0 = time.perf_counter()
+
+    def timed(args_, ctx_):
+        # the stages of this call for the trace (executor -> rec["stages"]): the wait in the queue, then the search
+        ctx_.cache["tool_stages"] = {"queue_ms": round((time.perf_counter() - t0) * 1000)}
+        return search_bulletins_sync(args_, ctx_)
+
     try:
-        return await ctx.search_queue.run(search_bulletins_sync, args, ctx)
+        return await ctx.search_queue.run(timed, args, ctx)
     except SystemExit as e:
         raise RuntimeError(str(e)) from None
 
@@ -202,9 +210,13 @@ def search_bulletins_sync(args: SearchArgs, ctx: ToolContext) -> dict:
     explicit = Filters(year=args.year, month=args.month, decade=args.decade, source=args.source)
     flt = explicit if explicit.active() else from_question(args.query)
     retriever = ctx.shared["retriever"]
+    if hasattr(retriever, "timings_start"):
+        retriever.timings_start()
     hits = retriever.search(args.query, k=cfg["retrieve_k"], method="hybrid_rerank", flt=flt)
     extra = [Hit(c, 0.0, {"overlay": 1}) for c, _ in overlay.candidates(flt)]   # the same reranker scores them
     hits = sorted(hits + (retriever.rerank(args.query, extra, len(extra)) if extra else []), key=lambda h: -h.score)
+    if hasattr(retriever, "timings"):
+        ctx.cache.setdefault("tool_stages", {}).update(retriever.timings())
     best = max((probability(h.score) for h in hits), default=0.0)
     chosen, _ = Answerer.select_context(SimpleNamespace(cfg=cfg), hits, args.k)
     results = []

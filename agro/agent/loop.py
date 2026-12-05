@@ -233,6 +233,16 @@ def unsaved_facts(question: str, ctx, funcs: dict) -> dict[str, str]:
     return {k: v for k, v in facts_in(question).items() if saved.get(k) != v}
 
 
+def tool_args(raw: str) -> dict:
+    """The arguments of a tool call as the model wrote them, for the stream (what the answer is about: the field,
+    the metric, the period, the place); a broken JSON gives {}."""
+    try:
+        parsed = json.loads(raw or "{}")
+    except json.JSONDecodeError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
 async def run_turn(llm, question: str, *, system: str, history: list[dict], specs: list[dict], funcs: dict, ctx,
                    confirm, limits: dict, max_tokens: int = 700, partial_max_tokens: int = 500,
                    partial_reserve: float = 20.0, session_sources: list[str] | None = None, on_event=None) -> dict:
@@ -253,7 +263,7 @@ async def run_turn(llm, question: str, *, system: str, history: list[dict], spec
         step = trace["steps"][-1]
         await emit({"type": "step", "n": len(trace["steps"]), "kind": kind, "ms": step["ms"],
                     "tokens_in": reply.tokens_in, "tokens_out": reply.tokens_out,
-                    "usd": round(llm.usd(reply.tokens_in, reply.tokens_out), 6),
+                    "tokens_cached": reply.tokens_cached, "usd": round(llm.usd(reply.tokens_in, reply.tokens_out), 6),
                     "tools": [c.name for c in reply.tool_calls]})
         return reply
 
@@ -262,13 +272,15 @@ async def run_turn(llm, question: str, *, system: str, history: list[dict], spec
     deadline = t0 + work["max_seconds"]
     messages = [{"role": "system", "content": system}, *history, {"role": "user", "content": question}]
     trace = {"question": question, "answer": None, "stop": "", "partial": False, "steps": [], "tool_calls": [],
-             "tokens_in": 0, "tokens_out": 0, "usd": 0.0, "seconds": 0.0, "checks": {}}
+             "tokens_in": 0, "tokens_out": 0, "tokens_cached": 0, "usd": 0.0, "seconds": 0.0, "checks": {}}
 
     def account(reply: Reply, kind: str, ms: int = 0) -> None:
         trace["steps"].append({"kind": kind, "content": reply.content,
                                "tool_calls": [{"name": c.name, "args": c.arguments} for c in reply.tool_calls],
-                               "tokens_in": reply.tokens_in, "tokens_out": reply.tokens_out, "ms": ms})
+                               "tokens_in": reply.tokens_in, "tokens_out": reply.tokens_out,
+                               "tokens_cached": reply.tokens_cached, "ms": ms})
         trace["tokens_in"] += reply.tokens_in
+        trace["tokens_cached"] += reply.tokens_cached
         trace["tokens_out"] += reply.tokens_out
         trace["usd"] += llm.usd(reply.tokens_in, reply.tokens_out)
 
@@ -311,8 +323,8 @@ async def run_turn(llm, question: str, *, system: str, history: list[dict], spec
             trace["tool_calls"].append(rec)
             await emit({"type": "tool", "name": call.name, "step": rec["step"], "status": rec["status"],
                         "ms": rec.get("ms", 0), "transport": rec.get("transport", "local"),
-                        "attempts": len(rec.get("attempts", [])), **{k: rec[k] for k in ("guard", "injection",
-                                                                                         "approval") if k in rec}})
+                        "attempts": len(rec.get("attempts", [])), "args": tool_args(call.arguments),
+                        **{k: rec[k] for k in ("guard", "injection", "approval", "stages") if k in rec}})
             messages.append({"role": "tool", "tool_call_id": call.id, "content": rec["result"]})
             if rec["status"] == "deadline":
                 stop = f"max_seconds: the time ran out during {call.name}"

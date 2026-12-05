@@ -89,6 +89,9 @@ async def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confi
 
     def done(status: str, text: str) -> dict:
         rec.update(status=status, result=text, ms=round((time.monotonic() - t0) * 1000))
+        stages = ctx.cache.pop("tool_stages", None)          # the stages inside the tool (search_bulletins)
+        if stages:
+            rec["stages"] = stages
         return rec
 
     if name not in funcs:

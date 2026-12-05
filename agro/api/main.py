@@ -22,6 +22,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import os
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -58,6 +59,8 @@ class Runtime:
     index_version: str = ""
     redis: object = None
     tasks: list = field(default_factory=list)
+    started: float = field(default_factory=time.monotonic)
+    ready_seconds: float | None = None       # from the start of the process to a warm search (index + models)
 
 
 def index_version() -> str:
@@ -83,7 +86,8 @@ async def prepare_search(rt: Runtime) -> None:
         rt.index = "loading"
         await rt.search_queue.run(load_search, rt.shared)
         rt.index = "ready"
-        log.info("search ready")
+        rt.ready_seconds = round(time.monotonic() - rt.started, 1)
+        log.info("search ready in %.1f s from the start", rt.ready_seconds)
     except BaseException as e:          # noqa: BLE001 - SystemExit of a missing model, too: the server stays up
         rt.index = f"error: {type(e).__name__}: {e}"
         log.error("the search is not ready: %s", rt.index)
@@ -208,19 +212,24 @@ def spent(resp: dict | None, trace: dict | None, reserved: float) -> float:
 BUSY = {"cached": True}                     # the question did not run (its conversation was busy): it cost nothing
 
 
+def no_cache(request: Request) -> bool:
+    """Cache-Control: no-cache: the client wants a fresh answer (the benchmark), not the one of the cache."""
+    return "no-cache" in request.headers.get("cache-control", "").lower()
+
+
 def model_down(resp: dict) -> bool:
     return resp["stop"].startswith("model_error")
 
 
 # ------------------------------------------------------------------------------------------- ask
 @app.post("/api/ask", response_model=AskResponse, responses={401: {}, 409: {}, 422: {}, 429: {}, 503: {}})
-async def ask(req: AskRequest, client=Depends(get_client), agent=Depends(get_agent), llm=Depends(get_llm),
-              rt: Runtime = Depends(get_runtime)):
+async def ask(req: AskRequest, request: Request, client=Depends(get_client), agent=Depends(get_agent),
+              llm=Depends(get_llm), rt: Runtime = Depends(get_runtime)):
     res = await admit(rt, client, agent)
     resp = trace = None
     try:
         resp, trace = await service.answer(req.question, client=client, agent=agent, llm=llm, rt=rt,
-                                           session_id=req.session_id)
+                                           session_id=req.session_id, use_cache=not no_cache(request))
     except service.SessionBusy:
         resp = BUSY
         raise HTTPException(status_code=409, detail="Попереднє питання цієї розмови ще виконується")
@@ -250,7 +259,8 @@ async def ask_stream(req: AskRequest, request: Request, client=Depends(get_clien
         resp = trace = None
         try:
             resp, trace = await service.answer(req.question, client=client, agent=agent, llm=llm, rt=rt,
-                                               session_id=req.session_id, on_event=on_event, trace_id=trace_id)
+                                               session_id=req.session_id, on_event=on_event, trace_id=trace_id,
+                                               use_cache=not no_cache(request))
             if model_down(resp):
                 await queue.put(("error", {"message": resp["answer"], "retry_after": RETRY_MODEL,
                                            "trace_id": trace_id}))
@@ -414,6 +424,7 @@ async def health(rt: Runtime = Depends(get_runtime), agents: dict = Depends(get_
     starting = rt.index in ("starting", "building", "loading")
     return {"status": "ok" if ready else "starting" if starting and redis == "ok" else "degraded",
             "redis": redis, "index": rt.index, "mcp": mcp, "model": llm.model, "fake_llm": rt.settings.fake_llm,
+            "ready_seconds": rt.ready_seconds, "rerank_cache": os.getenv("AGRO_RERANK_CACHE", "1") != "0",
             "warning": "AGRO_FAKE_LLM=1: the model is a fake, for the smoke test only" if rt.settings.fake_llm else
                        ("the index is being built (the first start: several minutes)" if rt.index == "building"
                         else None)}
