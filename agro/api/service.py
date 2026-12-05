@@ -26,6 +26,7 @@ import time
 import uuid
 
 from ..agent import pii
+from . import observe
 from ..agent.executor import execute
 from ..agent.loop import cited_doc_ids
 from .store import utc_now
@@ -113,7 +114,7 @@ class SessionBusy(Exception):
 
 
 async def answer(question: str, *, client, agent, llm, rt, session_id: str | None = None, on_event=None,
-                 trace_id: str | None = None, use_cache: bool = True) -> tuple[dict, dict]:
+                 trace_id: str | None = None, use_cache: bool = True, kind: str = "ask") -> tuple[dict, dict]:
     """(the response for the client, the trace of the agent). The limits and the budget are checked before.
     use_cache=False (the header Cache-Control: no-cache): the answer is not read from the cache (it is still
     written): the benchmark measures the system, not the cache."""
@@ -165,6 +166,8 @@ async def answer(question: str, *, client, agent, llm, rt, session_id: str | Non
                 state["history"] = state["history"] + [{"role": "user", "content": question},
                                                        {"role": "assistant", "content": resp["answer"]}]
             await store.session_set(client.key_id, session_id, state)
+        await observe.request_done(rt, trace_id, kind, client, resp, {"question": question, **trace},
+                                   hit["model"] if hit else llm.model)      # the trace log, the metrics, the alert
         resp["answer"] = pii.unmask(resp["answer"], masks)          # the client gets the real values back
         return resp, (trace if not hit else {**trace, "cached": True})
     finally:

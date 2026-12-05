@@ -11,6 +11,9 @@
     POST /api/feedback         👍 / 👎 / a correction: a rule for the next answers
     GET  /api/me               the user of the key, its clusters, the limit and the budget used
     GET  /api/health           Redis, the index, the MCP servers, the model
+    GET  /api/stats            the four golden signals and the cost of the last 5 (or ?minutes=60) minutes
+    GET  /api/alerts           the rule of the alert, its state and its events; GET /metrics: Prometheus text
+Every response has the header X-Trace-Id: the id of the request in logs/requests.jsonl (and in Langfuse).
 
 Created once in the lifespan: the client of the model (async), one HTTP client, Redis, one agent per user of
 API_KEYS (each with its MCP server), the retriever shared by them. Endpoints get them through Depends (deps.py).
@@ -31,13 +34,14 @@ from dataclasses import dataclass, field
 import httpx
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
+from starlette.datastructures import MutableHeaders
 from fastapi.sse import EventSourceResponse, format_sse_event
 
 from ..agent import pii
 from ..agent.tools import SearchQueue
 from ..common.settings import ROOT
-from . import config, service
+from . import config, observe, service
 from .deps import get_agent, get_agents, get_client, get_llm, get_runtime
 from .schemas import (Approval, ApprovalDecision, AskRequest, AskResponse, BatchRequest, FeedbackRequest,
                       FeedbackResponse, Health, JobAccepted, JobStatus, Me, Memory)
@@ -63,6 +67,7 @@ class Runtime:
     tasks: list = field(default_factory=list)
     started: float = field(default_factory=time.monotonic)
     ready_seconds: float | None = None       # from the start of the process to a warm search (index + models)
+    langfuse: object = None                  # a client of Langfuse when its keys are set (observe.py), else None
 
 
 def index_version() -> str:
@@ -134,7 +139,9 @@ async def start_runtime(s: config.ApiSettings) -> Runtime:
     else:
         llm = LLM(cfg["model_cfg"])
     rt = Runtime(settings=s, store=Store(redis, s), llm=llm, http=httpx.AsyncClient(), redis=redis,
-                 search_queue=SearchQueue(s.search_slots), index_version=index_version())
+                 search_queue=SearchQueue(s.search_slots), index_version=index_version(),
+                 langfuse=observe.open_langfuse())
+    log.info("traces: %s/requests.jsonl%s", observe.log_dir(), " and Langfuse" if rt.langfuse else "")
     await mark_interrupted(rt.store)
     if not DB.exists():
         await asyncio.to_thread(build)
@@ -149,8 +156,10 @@ async def start_runtime(s: config.ApiSettings) -> Runtime:
 
 
 async def stop_runtime(rt: Runtime) -> None:
-    for t in rt.tasks:
+    for t in list(rt.tasks):
         t.cancel()
+    if rt.langfuse is not None:
+        await asyncio.to_thread(rt.langfuse.flush)
     for agent in rt.agents.values():
         await agent.aclose()
     await rt.llm.aclose()
@@ -182,12 +191,50 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Agro-analyst API", version="4.0",
               description="Агент агроаналітика (ДЗ 3) за API: JSON, SSE, кеш і ліміти в Redis, фонові задачі.",
               lifespan=lifespan)
+NOT_COUNTED = ("/api/stats", "/api/alerts", "/api/health", "/metrics")
+
+
+class TraceId:
+    """Every request gets a trace id (request.state.trace_id) and every response its header X-Trace-Id; the status
+    of an answer of the API is counted for the metrics (429 of the limit / of the budget, 4xx, 5xx). Plain ASGI, not
+    BaseHTTPMiddleware: the stream and the disconnect of its client pass through untouched."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        trace_id = uuid.uuid4().hex
+        scope.setdefault("state", {})["trace_id"] = trace_id
+
+        async def send_with_id(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                if "x-trace-id" not in headers:
+                    headers["X-Trace-Id"] = trace_id
+                rt = getattr(scope["app"].state, "rt", None)
+                if rt is not None and scope["path"].startswith("/api/") and scope["path"] not in NOT_COUNTED:
+                    try:
+                        await observe.count_http(rt.store.r, message["status"], headers.get("x-limit"))
+                    except Exception:            # noqa: BLE001 - a metric never fails a response
+                        log.exception("metrics of a response")
+            await send(message)
+
+        await self.app(scope, receive, send_with_id)
+
+
+app.add_middleware(TraceId)
+
+
+def trace_id_of(request: Request) -> str:
+    return getattr(request.state, "trace_id", None) or uuid.uuid4().hex
 
 
 @app.exception_handler(Exception)
 async def internal_error(request: Request, exc: Exception):
     """An unexpected error: 500 without the details of the exception (they are in the log, by trace id)."""
-    trace_id = uuid.uuid4().hex
+    trace_id = trace_id_of(request)
     log.exception("internal error %s on %s", trace_id, request.url.path)
     return JSONResponse(status_code=500, content={"detail": "Внутрішня помилка сервера", "trace_id": trace_id})
 
@@ -198,11 +245,11 @@ async def admit(rt: Runtime, client, agent):
     most it may cost (max_usd of the agent); settle() turns the reservation into the real cost."""
     count, retry = await rt.store.count_request(client.key_id)
     if count > rt.settings.rate_per_minute:
-        raise HTTPException(status_code=429, headers={"Retry-After": str(retry)},
+        raise HTTPException(status_code=429, headers={"Retry-After": str(retry), "X-Limit": "rate"},
                             detail=f"Ліміт {rt.settings.rate_per_minute} запитів за хвилину для цього ключа")
     res = await rt.store.reserve(client.key_id, float(agent.cfg["max_usd"]))
     if res is None:
-        raise HTTPException(status_code=429, headers={"Retry-After": str(seconds_to_midnight())},
+        raise HTTPException(status_code=429, headers={"Retry-After": str(seconds_to_midnight()), "X-Limit": "budget"},
                             detail=f"Бюджет ${rt.settings.budget_usd_per_day:.2f} на добу для цього ключа вичерпано")
     return res
 
@@ -233,7 +280,8 @@ async def ask(req: AskRequest, request: Request, client=Depends(get_client), age
     resp = trace = None
     try:
         resp, trace = await service.answer(req.question, client=client, agent=agent, llm=llm, rt=rt,
-                                           session_id=req.session_id, use_cache=not no_cache(request))
+                                           session_id=req.session_id, use_cache=not no_cache(request),
+                                           trace_id=trace_id_of(request))
     except service.SessionBusy:
         resp = BUSY
         raise HTTPException(status_code=409, detail="Попереднє питання цієї розмови ще виконується")
@@ -252,7 +300,7 @@ async def ask_stream(req: AskRequest, request: Request, client=Depends(get_clien
     call), `guard` (the checks of the answer), then `answer` (the checked answer, as in /api/ask) and `done`; on a
     failure `error` instead of a broken stream. The text comes after the checks of the code, never before them."""
     res = await admit(rt, client, agent)            # 429 is a normal answer, before the stream starts
-    trace_id = uuid.uuid4().hex
+    trace_id = trace_id_of(request)
     queue: asyncio.Queue = asyncio.Queue()
     t0 = time.monotonic()
 
@@ -264,7 +312,7 @@ async def ask_stream(req: AskRequest, request: Request, client=Depends(get_clien
         try:
             resp, trace = await service.answer(req.question, client=client, agent=agent, llm=llm, rt=rt,
                                                session_id=req.session_id, on_event=on_event, trace_id=trace_id,
-                                               use_cache=not no_cache(request))
+                                               use_cache=not no_cache(request), kind="stream")
             if model_down(resp):
                 await queue.put(("error", {"message": resp["answer"], "retry_after": RETRY_MODEL,
                                            "trace_id": trace_id}))
@@ -315,7 +363,7 @@ async def run_job(job_id: str, client, agent, llm, rt: Runtime) -> None:
             else:
                 resp = trace = None
                 try:
-                    resp, trace = await service.answer(q, client=client, agent=agent, llm=llm, rt=rt)
+                    resp, trace = await service.answer(q, client=client, agent=agent, llm=llm, rt=rt, kind="batch")
                     if model_down(resp):
                         job["results"][i] |= {"error": resp["answer"], "trace_id": resp["trace_id"]}
                     else:
@@ -343,7 +391,7 @@ async def batch(req: BatchRequest, background: BackgroundTasks, client=Depends(g
     is 429 as a whole); every question reserves its own budget."""
     count, retry = await rt.store.count_request(client.key_id, n=len(req.questions))
     if count > rt.settings.rate_per_minute:
-        raise HTTPException(status_code=429, headers={"Retry-After": str(retry)},
+        raise HTTPException(status_code=429, headers={"Retry-After": str(retry), "X-Limit": "rate"},
                             detail=f"Ліміт {rt.settings.rate_per_minute} запитів за хвилину для цього ключа")
     now = utc_now().isoformat(timespec="seconds")
     questions = [pii.masked(q) for q in req.questions]     # a job lives in Redis: its questions and answers keep masks
@@ -433,3 +481,24 @@ async def health(rt: Runtime = Depends(get_runtime), agents: dict = Depends(get_
             "warning": "AGRO_FAKE_LLM=1: the model is a fake, for the smoke test only" if rt.settings.fake_llm else
                        ("the index is being built (the first start: several minutes)" if rt.index == "building"
                         else None)}
+
+
+# ------------------------------------------------------------------------------------------- observability
+@app.get("/api/stats", responses={401: {}, 422: {}})
+async def stats(minutes: int = 5, client=Depends(get_client), rt: Runtime = Depends(get_runtime)):
+    """The four golden signals (latency, traffic, errors, saturation) and the cost of the last `minutes` (1-120)."""
+    if not 1 <= minutes <= 120:
+        raise HTTPException(status_code=422, detail="minutes: from 1 to 120")
+    return await observe.stats(rt, minutes)
+
+
+@app.get("/api/alerts", responses={401: {}})
+async def alerts(client=Depends(get_client), rt: Runtime = Depends(get_runtime)):
+    """The rule of the alert (condition, who, what to do), its state and its last events (fired, resolved)."""
+    return await observe.alerts(rt)
+
+
+@app.get("/metrics", response_class=PlainTextResponse, include_in_schema=False)
+async def metrics(rt: Runtime = Depends(get_runtime)):
+    """The same signals in the text format of Prometheus (no key: aggregates only, no data of a user)."""
+    return PlainTextResponse(await observe.prometheus(rt), media_type="text/plain; version=0.0.4")

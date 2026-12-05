@@ -6,6 +6,9 @@ services:
     environment:
       AGRO_FAKE_LLM: "1"
       API_KEYS: smoke-key-1:analyst,smoke-key-2:agronomist_k5
+      LANGFUSE_PUBLIC_KEY: ""             # the smoke test sends no trace anywhere, whatever .env holds
+      LANGFUSE_SECRET_KEY: ""
+      ALERT_WEBHOOK_URL: ""
     volumes: !reset []
     healthcheck:
       start_period: 2m

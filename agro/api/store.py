@@ -58,6 +58,13 @@ class Store:
         return int(await self.r.get(f"rl:{key_id}:{int(time.time() // 60)}") or 0)
 
     # ------------------------------------------------------------ budget
+    async def budget_used_all(self) -> dict[str, float]:
+        """$ used today per key id (the saturation of the budget, GET /api/stats)."""
+        out = {}
+        async for key in self.r.scan_iter(match=f"budget:*:{utc_now().date().isoformat()}"):
+            out[key.split(":")[1]] = round(float(await self.r.get(key) or 0.0), 5)
+        return out
+
     def _budget_key(self, key_id: str) -> str:
         return f"budget:{key_id}:{utc_now().date().isoformat()}"
 

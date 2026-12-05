@@ -23,7 +23,6 @@ en_core_web_md @ https://github.com/explosion/spacy-models/releases/download/en_
 seaborn>=0.13
 
 # stage 3 (homework 3)
-langfuse>=5.2,<6       # optional: a saved run -> Langfuse (make agent-langfuse); OpenTelemetry under the hood
 
 # tests
 pytest>=8.0

@@ -13,6 +13,8 @@ Kinds:
     schema        the answer comes in a changed format: its main field is renamed ("value" -> "val")
     missing_field the main field is missing from the answer
     drop_after    the call is done, then the connection is lost: the agent gets an error, the effect stays
+    model_503, model_timeout   the model itself (not a tool) answers 503 / does not answer in time on every call
+                  (FAULTS=model_503; homework 4: the alert of the errors of the provider and the failover)
 
 A fault without a tool name applies to every tool. The same fault happens on every attempt, so a retry
 does not hide it. Several kinds for the same tool (FAULTS=timeout,schema) happen one after another on its
@@ -26,6 +28,7 @@ import os
 from .tools import MAIN_FIELD, ToolHTTPError, ToolTimeout, invoke
 
 KINDS = {"timeout", "429", "503", "exception", "slow", "schema", "missing_field", "drop_after"}
+MODEL_KINDS = {"model_503", "model_timeout"}           # faults of the model, not of a tool: target "model"
 
 
 class ConnectionLost(Exception):
@@ -43,9 +46,9 @@ def parse(spec: str | list[str] | None) -> dict[str, str | list[str]]:
         if not item:
             continue
         kind, _, tool = item.partition(":")
-        if kind not in KINDS:
-            raise ValueError(f"FAULTS: unknown kind {kind!r}; known: {', '.join(sorted(KINDS))}")
-        target = tool or "*"
+        if kind not in KINDS | MODEL_KINDS:
+            raise ValueError(f"FAULTS: unknown kind {kind!r}; known: {', '.join(sorted(KINDS | MODEL_KINDS))}")
+        target = "model" if kind in MODEL_KINDS else tool or "*"
         if target in out:
             before = out[target] if isinstance(out[target], list) else [out[target]]
             out[target] = before + [kind]
@@ -63,6 +66,28 @@ def _rename(result: dict, field: str) -> dict:
     if field in out:
         out[field[:3] if len(field) > 3 else field + "_"] = out.pop(field)
     return out
+
+
+class FaultyModel:
+    """The client of the model with FAULTS=model_503 / model_timeout: every call fails as the provider would."""
+
+    def __init__(self, llm, kind: str):
+        self.llm, self.kind = llm, kind
+
+    def __getattr__(self, name):
+        return getattr(self.llm, name)
+
+    async def chat(self, messages, specs, max_tokens):
+        from .llm import LLMError
+
+        if self.kind == "model_timeout":
+            raise LLMError("the model API: no answer in time (FAULTS=model_timeout)")
+        raise LLMError("the model API: HTTP 503: service unavailable (FAULTS=model_503)")
+
+
+def model_with_faults(llm, faults: dict):
+    kind = faults.get("model")
+    return FaultyModel(llm, kind[-1] if isinstance(kind, list) else kind) if kind else llm
 
 
 def wrap(fn, name: str, faults: dict[str, str], slow_seconds: float = 200):

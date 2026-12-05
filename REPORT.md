@@ -6,7 +6,7 @@ The agent of homework 3 (bulletins, field data over its own MCP server, weather,
 API: FastAPI with JSON and a stream, the asynchronous client of the model, the cache, the rate limit and the daily
 budget per key in Redis, background jobs, Docker and compose; then measured and made faster without losing quality;
 then guarded: a threat model, personal data masked everywhere, rails against prompt injection, checked by a set of
-attacks. How to run it: [README.md](README.md#stage-4-the-api-homework-4).
+attacks; then observed: a trace of every request, the four golden signals and the cost, one alert. How to run it: [README.md](README.md#stage-4-the-api-homework-4).
 
 ## 1. The API (step 1)
 
@@ -207,7 +207,8 @@ Our own rules ([agro/agent/pii.py](agro/agent/pii.py)): a phone `+380` / `0XX`, 
 РНОКПП, an e-mail outside the list of recipients, an IBAN UA, a card (Luhn). The question is masked before anything
 keeps it; the model, the cache key, the history, the jobs and the approvals in Redis, the memory, the trace, the
 stream and the logs get the masks; the client gets the answer with the real values (the masks of the request, in its
-memory only).
+memory only). The live traces of step 4 in Langfuse are masked once more by the export hook `mask_otel_spans`
+([§4.1](#41-the-trace-of-a-request)).
 
 - [tests/api/test_pii_api.py](tests/api/test_pii_api.py): a phone, a tax number and an e-mail through `/api/ask` (in a
   conversation and from the cache), the stream, a batch and a correction from 👎; then a scan of what the model got,
@@ -264,4 +265,112 @@ make test                                  # the rails, the masking, the scanner
 make guard-check                           # the input rail over every question of the task sets (free)
 make security-evals TAG=after              # the attacks, 20 tasks x 3 runs (~$0.2)
 make agent-ci                              # the dev set of the agent, the gate 0.93 (~$0.16)
+```
+
+## 4. Observability (step 4)
+
+| Requirement of step 4 | Where |
+|---|---|
+| A trace of every request with its stages (search, model, tools, guardrails), tokens and cost: Langfuse or a JSON log with a shared trace_id | [§4.1](#41-the-trace-of-a-request) |
+| Metrics of the four signals: latency; traffic; errors (429 of the provider, blocks of the guards, the share of "don't know"); saturation (limits, the queue, the budget) | [§4.2](#42-the-four-signals-and-the-cost) |
+| At least one actionable alert with its description (the condition, who, what to do) and a demonstration of it firing | [§4.3](#43-the-alert) |
+
+### 4.1 The trace of a request
+
+Every response has the header `X-Trace-Id`, also the stream (and its `start` event); the same id is in the answer,
+in `logs/requests.jsonl` and in Langfuse. A live demonstration with `make run` and the real model, four requests: a
+question about a field (no cache), the same question again (from the cache), a request for the system prompt (stopped
+by the input rail), a question about the bulletins (no cache). Four ids, and the line of the last one (the question
+and the answer left out):
+
+```json
+{"trace_id": "ff8fe900ff9149e9a1872e74f61c894c", "cached": false, "outcome": "answer", "seconds": 7.73,
+ "first_stage_ms": 1670, "tokens_in": 18379, "tokens_out": 359, "tokens_cached": 14720, "usd": 0.002972,
+ "model_calls": [{"n": 1, "kind": "model", "ms": 1670, "tokens_in": 7888, "tokens_out": 31, "tokens_cached": 6912},
+                 {"n": 2, "kind": "model", "ms": 4336, "tokens_in": 10491, "tokens_out": 328, "tokens_cached": 7808}],
+ "tools": [{"name": "search_bulletins", "step": 1, "ms": 1680, "status": "ok", "transport": "local",
+            "stages": {"queue_ms": 0, "embed_ms": 1379, "vector_ms": 35, "bm25_ms": 1, "fusion_ms": 0,
+                       "rerank_ms": 0, "rerank_pairs": 0, "rerank_cached_pairs": 19}}],
+ "guards": {"input": {"decision": "pass", "reason": null}, "output": {"action": "pass"},
+            "checks_of_the_answer": "passed"}}
+```
+
+Every line has the stages (each call of the model with its tokens, each tool, the search with its own stages; here
+the scores of the reranker came from its cache, the normal mode of the service: `rerank_pairs` + `rerank_cached_pairs`
+= the candidates of this search, 0 + 19; `rerank_top = 20` is the maximum), every guard with its decision (the
+input rail, the output rail, the checks of the answer by code), the tokens, the cost and the outcome; only masked
+text is written. With the keys of Langfuse the same trace goes there in the background, in the order of the request
+(the input rail, each call of the model with its tools, the output rail, the checks of the answer by code), with the
+measured durations; the export hook `mask_otel_spans` masks every string of every span once more.
+
+![A trace in Langfuse: the question about the bulletins answered (the input rail, a call of the model, the search, a second call, the output rail, the checks)](reports/hw4/langfuse_trace_answer.png)
+
+![A trace in Langfuse of the same question whose answer the checks of the code withdrew after a retry: three calls of the model, the outcome "don't know", the level Warning](reports/hw4/langfuse_trace_dont_know.png)
+
+Tests
+([tests/api/test_observe.py](tests/api/test_observe.py)): the id of a response finds its line, every guard is in it,
+it has no personal data; Langfuse (an in-memory exporter fed with personal data on purpose) gets masks only; a broken
+Langfuse does not fail a request.
+
+### 4.2 The four signals and the cost
+
+`GET /api/stats` (JSON, 5 or 60 minutes) and `GET /metrics` (Prometheus), from counters per minute in Redis. The
+same four requests: a live demonstration of the signals, not a measure of the latency (the benchmark is
+[§2](#2-cost-and-latency-step-2)):
+
+| Signal | Value (5 minutes, 4 requests) |
+|---|---|
+| latency | the model: p50 3.8 s, p95 7.7 s (2 requests); the cache: 1 ms (1); stopped by a guard before the model: 0 ms (1); the first stage: p50 1.7 s (2) |
+| traffic | 4 requests, 34 806 tokens, 1 from the cache; per key |
+| errors | 5xx 0; errors of the provider by code (429 / 403 / 5xx / timeout): 0 / 0 / 0 / 0, share 0.0; blocks of the guards 1; "don't know" 0 |
+| saturation | 429 of the limit 0, of the budget 0; stops at a limit 0; the wait of the search queue 0 ms, nobody waiting; the budget used today by the key: $0.011 of $0.50 |
+| cost | $0.0054 in the window, about $0.065 per hour at this traffic |
+
+"Don't know" comes from the flags of the code (withdrawn by the checks of the answer, every search below the threshold
+of homework 2), never from the wording; a block of a guard is its own signal (errors), a stop at a limit of the agent
+is saturation. The test sends a request to the model, one from the cache, one blocked, one flagged and one over the
+rate limit, and checks every number.
+
+### 4.3 The alert
+
+| | |
+|---|---|
+| condition | errors of the provider in more than 20 % of the requests that reached the model in 5 minutes, with at least 5 requests (users get 503) |
+| who | the owner of the service: a POST to `ALERT_WEBHOOK_URL` (a chat) and a `WARNING ALERT ...` line of the log; `GET /api/alerts` |
+| what to do | check the balance and the workspace budget of OpenRouter and the status of the provider; while the provider is down, the failover model answers (step 5) or the service returns an honest 503 |
+
+It fires once and is resolved once. The condition is real: during the evals of step 3 the lifetime budget of the
+workspace of OpenRouter ($5) was reached, and every call of the model got 403 until it was raised.
+`make alert-demo` (the service in the process, Redis in memory, `FAULTS=model_503`: every call of the model fails as
+the provider would; no model, no cost):
+
+```
+the provider fails every call (FAULTS=model_503):
+  request 1: 503, X-Trace-Id ccbc040bd5b4
+  request 2: 503, X-Trace-Id d78cfa34eea1
+  request 3: 503, X-Trace-Id bbeee8780680
+  request 4: 503, X-Trace-Id bec4f40524d9
+  request 5: 503, X-Trace-Id c0c15fb8874e
+  -> ALERT provider_errors FIRING: 5 of 5 requests to the model in 5 min failed at the provider (100 %)
+  request 6: 503, X-Trace-Id 8dc429e2db76
+  request 7: 503, X-Trace-Id 50360effcd38
+
+the provider answers again, 6 minutes later:
+  request 1: 200, X-Trace-Id 2e9f92b5ee81
+  ...
+  request 5: 200, X-Trace-Id 191e366c1cfb
+  -> ALERT provider_errors RESOLVED: 0 of 5 requests to the model in 5 min failed at the provider (0 %)
+events: firing at 2026-12-05T12:57:30, resolved at 2026-12-05T13:03:30
+/api/stats (10 min): errors of the provider 7, by code: 429 0, 403 0, 5xx 7, timeout 0
+```
+
+The test with `FAULTS=model_503` checks the same and more: one event per change of state (7 failed requests, one
+"firing"), one message to the webhook for each, the errors by code, the rule of the alert in `GET /api/alerts`.
+
+### 4.4 Reproduce
+
+```bash
+make test                          # the trace, the signals, the alert, the masks of Langfuse (no network)
+make alert-demo                    # the alert fires and is resolved (no model, no cost)
+make run                           # then: curl -i ... /api/ask (X-Trace-Id); curl /api/stats; tail logs/requests.jsonl
 ```

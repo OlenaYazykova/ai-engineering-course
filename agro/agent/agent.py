@@ -26,7 +26,7 @@ import sys
 import inspect
 
 from . import guardrails, pii
-from .faults import parse as parse_faults, wrap
+from .faults import model_with_faults, parse as parse_faults, wrap
 from .llm import LLM
 from .loop import run_turn
 from .mcp_client import MCPTools
@@ -207,7 +207,7 @@ class Session:
         ctx.cache["user_text"] = " ".join([m["content"] for m in self.history if m["role"] == "user"] + [question])
         history, dropped = trim_history(self.history, a.cfg.get("history_tokens"))
         system = a.system_for_question()
-        trace = await run_turn(llm or a.llm, question, system=system, history=history, specs=a.specs, funcs=a.funcs,
+        trace = await run_turn(model_with_faults(llm or a.llm, a.faults), question, system=system, history=history, specs=a.specs, funcs=a.funcs,
                                ctx=ctx, confirm=self.confirm, limits=a.limits, max_tokens=a.cfg["answer_max_tokens"],
                                partial_max_tokens=a.cfg["partial_max_tokens"],
                                partial_reserve=a.cfg["partial_reserve_seconds"],

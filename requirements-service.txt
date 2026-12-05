@@ -26,3 +26,7 @@ pyarrow>=15            # the field data in data/agent/*.parquet -> SQLite of the
 fastapi>=0.135         # SSE built in (fastapi.sse)
 uvicorn>=0.30
 redis>=5.0             # redis.asyncio: the cache, the rate limit, the budget, the jobs
+
+# observability (homework 4, step 4): the live traces of the API when the keys of Langfuse are set; also
+# make agent-langfuse (a saved run of the evals). OpenTelemetry under the hood, the export runs in the background
+langfuse>=5.2,<6

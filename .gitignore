@@ -26,3 +26,6 @@ venv/
 # archives
 *.zip
 evals/agent/results/ci/
+
+# the trace log of the API (homework 4, step 4): one JSON line per request, masked, local only
+logs/

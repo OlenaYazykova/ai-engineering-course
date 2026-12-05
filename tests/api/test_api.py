@@ -402,7 +402,8 @@ def test_no_synchronous_network_client_in_the_async_code():
     has no synchronous OpenAI client, no httpx.get / requests, no time.sleep."""
     from agro.common.settings import ROOT
 
-    files = [*(f for f in (ROOT / "agro" / "api").glob("*.py") if f.name not in ("smoke.py", "bench.py")),  # clients
+    files = [*(f for f in (ROOT / "agro" / "api").glob("*.py")       # smoke, bench: clients; langfuse_live: a thread
+               if f.name not in ("smoke.py", "bench.py", "langfuse_live.py")),
              *[ROOT / "agro" / "agent" / f for f in ("llm.py", "loop.py", "executor.py", "tools.py", "mcp_client.py",
                                                     "faults.py", "agent.py")]]
     for f in files:

@@ -13,6 +13,7 @@ services:
     environment:
       REDIS_URL: redis://redis:6379/0
       AGRO_MODELS_DIR: /app/.models       # inside the container, whatever .env says for the host
+      AGRO_LOG_DIR: /app/.cache/logs      # the trace log of every request: .cache/logs/requests.jsonl on the host
     volumes:
       - ./.cache:/app/.cache
       - ./.models:/app/.models

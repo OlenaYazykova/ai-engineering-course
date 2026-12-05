@@ -3,7 +3,7 @@ PY ?= python
 # Every stage of the course project has its own prefix: extract- (homework 1), rag- (homework 2), agent- (homework 3),
 # api- (homework 4). `make run` starts the service (homework 4) without Docker; `docker compose up --build` with it.
 
-.PHONY: install test fetch run api-smoke api-bench api-bench-compare docker-smoke rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals security-evals guard-check agent-rescore agent-ci agent-langfuse agent-multi agent-multi-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-rerank-probe rag-lint-testset rag-ocr-compare \
+.PHONY: install test fetch run api-smoke alert-demo api-bench api-bench-compare docker-smoke rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals security-evals guard-check agent-rescore agent-ci agent-langfuse agent-multi agent-multi-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-rerank-probe rag-lint-testset rag-ocr-compare \
         rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-search evals-run evals-baseline evals-gate evals report-charts report-charts-hw3 \
         extract-run extract-run-all extract-metrics extract-smoke extract-regress extract-revalidate \
         extract-before-checks extract-check-golden extract-texts
@@ -25,6 +25,9 @@ run: agent-db             ## the service without Docker: Redis (in Docker; or a 
 
 api-smoke:               ## the smoke test of a running service (the fake model of CI, or a real one): make api-smoke URL=http://127.0.0.1:8000 KEY=...
 	$(PY) -m agro.api.smoke --url $(or $(URL),http://127.0.0.1:8000) --key $(or $(KEY),smoke-key-1)
+
+alert-demo:             ## the alert of the errors of the provider: fires and is resolved, in-process, no model, no cost
+	$(PY) -m agro.api.alert_demo
 
 api-bench:               ## the benchmark of a running service (start it with AGRO_RERANK_CACHE=0): make api-bench TAG=before COLD=1 RUNS=3 (~25 min, ~$0.25)
 	$(PY) -m agro.api.bench --tag $(or $(TAG),bench) --runs $(or $(RUNS),3) $(if $(COLD),--cold,)

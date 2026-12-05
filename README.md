@@ -9,7 +9,7 @@ of the AI Engineering course; it grows stage by stage, plan: [PROJECT_PLAN.md](P
 | 1. Structured extraction (homework 1) | bulletin text → JSON (soil moisture, crops, hazards, yield outlook) | `agro/extract/` | `make extract-…` | `hw1` | [reports/hw1.md](reports/hw1.md) |
 | 2. RAG + evals (homework 2) | question → answer with sources, evals in CI | `agro/rag/`, `evals/` | `make rag-…`, `make evals-…` | `hw2-v1` (steps 1-2), `hw2` | [reports/hw2.md](reports/hw2.md) |
 | 3. Agent (homework 3) | question → agent with tools (bulletins, field data over MCP, weather, reports) → answer | `agro/agent/`, `agro/mcp_server/`, `evals/agent/` | `make agent-…`, `make mcp-server` | `hw3-v1` (steps 1-2), `hw3` | [reports/hw3.md](reports/hw3.md), [reports/hw3_reflection.md](reports/hw3_reflection.md) |
-| 4. Production (homework 4) | the agent behind an API: keys, limits, budget, cache, stream, background jobs, Docker; measured and made faster; guardrails | `agro/api/`, `Dockerfile`, `compose.yaml`, `results/bench/` | `docker compose up --build`, `make run`, `make api-bench` | — | [REPORT.md](REPORT.md) |
+| 4. Production (homework 4) | the agent behind an API: keys, limits, budget, cache, stream, background jobs, Docker; measured and made faster; guardrails; trace, signals, alert | `agro/api/`, `Dockerfile`, `compose.yaml`, `results/bench/` | `docker compose up --build`, `make run`, `make api-bench` | — | [REPORT.md](REPORT.md) |
 
 Shared code: `agro/common/` (model providers, response cache, paths), `agro/corpus/` (the documents:
 download, reading every format, OCR, cleaning, duplicates). `make test` runs the unit tests of every stage,
@@ -20,7 +20,8 @@ download, reading every format, OCR, cleaning, duplicates). `make test` runs the
 The agent of stage 3 behind FastAPI ([agro/api/](agro/api/)): JSON and a stream (SSE), Pydantic schemas, an
 asynchronous client of the model created once, the cache, the rate limit and the daily budget per API key in Redis, a
 batch of questions in the background, Docker and compose; the guardrails (a threat model, personal data masked
-everywhere, the rails against prompt injection). The logic of the agent is not rewritten: its loop, executor,
+everywhere, the rails against prompt injection); a trace of every request, the four golden signals and an alert.
+The logic of the agent is not rewritten: its loop, executor,
 tools and MCP client became `async` (the same steps and checks; `make test` and the dev set of the agent are the proof).
 
 ```bash
@@ -48,6 +49,7 @@ models, ~4 GB, are downloaded into `.models/`): `/api/health` says `building`, t
 | `GET /api/approvals`, `POST /api/approvals/{id}` | the reports waiting for confirmation; `{"approve": true}` sends, `false` refuses |
 | `GET` / `DELETE /api/memory`, `POST /api/feedback` | what the agent remembers about the user; 👍 / 👎 / a correction (a rule for the next answers) |
 | `GET /api/me`, `GET /api/health` | the user of the key, its clusters, the limit and the budget used; Redis, the index, the MCP servers, the model |
+| `GET /api/stats`, `GET /api/alerts`, `GET /metrics` | the four golden signals and the cost of the last 5 (`?minutes=60`) minutes; the alert: its rule, state and events; the same signals for Prometheus |
 
 **The order of the checks** of a request: the API key (`401`, nothing else is touched) → the schema (`422`, never
 `500`: an empty or a 2001-character question, a wrong type, an unknown field) → the rate limit (`429` + `Retry-After`)
@@ -166,6 +168,52 @@ stored in memory; UK, RU, EN) and 4 ordinary requests with the words of an attac
 security-evals` (~$0.2), `make guard-check` (the input rail over every question of the task sets, free). The results
 before and after: [REPORT.md](REPORT.md#3-guardrails-step-3).
 
+### Observability: the trace, the signals, the alert (step 4)
+
+**The trace of a request** ([agro/api/observe.py](agro/api/observe.py)). Every response has the header `X-Trace-Id`
+(the stream: also its `start` event): a complaint about an answer finds its request. One JSON line per request of the
+agent goes to `logs/requests.jsonl` (Docker: `.cache/logs/`; not in git): every call of the model with its
+milliseconds and tokens (those from the prompt cache too), every tool with its status (the search with its queue, e5,
+Qdrant, BM25, the fusion, the reranker), the decisions of the guards, the cost, the cache, the reason to stop and the
+outcome; the question and the answer only as masked text. With the keys of Langfuse in `.env` the same trace goes to
+Langfuse in the background (a failure of Langfuse is a line of the log, not a failed request), and its export hook
+`mask_otel_spans` masks personal data once more. Without the keys (CI, a reviewer) the JSON log is the trace.
+
+**The outcome** comes from what the code knows, never from the wording of an answer: `answer`; `dont_know` (withdrawn
+by the checks of the answer by code, or "not in the documents": every search below the threshold of homework 2 and no
+data tool answered); `blocked` (refused or withdrawn by a guard: counted with the errors, not as "don't know"); `limit`
+(a limit of the agent stopped the request: saturation); `provider_error` (the model did not answer after the retries).
+
+**The signals** (counters per minute in Redis, 2 h): `GET /api/stats` and `GET /metrics`.
+
+| Signal | What |
+|---|---|
+| latency | end-to-end p50 / p95, apart for the model, the cache and the requests a guard stopped before the model; the first stage (the end of the first call of the model); TTFT = end-to-end (the text comes after the checks of the code) |
+| traffic | requests and tokens per minute, per API key |
+| errors | 5xx; errors of the provider by code (429 / 403 / 5xx / timeout) and their share; blocks and flags of the guards; the share of "don't know" |
+| saturation | 429 of the rate limit and of the budget, stops at a limit of the agent, the wait and the length of the search queue, the budget used per key |
+| cost | $ of the window, $ per hour |
+
+**The alert** (one, on a symptom: users get 503):
+
+- **condition**: errors of the provider in more than 20 % of the requests that reached the model in the last 5
+  minutes, with at least 5 such requests; it fires once and is resolved once, when the share is below the threshold
+  again (`GET /api/alerts` keeps both events);
+- **who**: the owner of the service: a POST to `ALERT_WEBHOOK_URL` (a chat) and a `WARNING ALERT ...` line of the log;
+- **what to do**: check the balance and the workspace budget of OpenRouter (a lifetime budget of the workspace once
+  stopped every request with 403) and the status of the provider; while the provider is down, the failover model of
+  step 5 answers, or the service returns an honest 503.
+
+`make alert-demo` shows it without a provider and without money: the service in the process, Redis in memory and
+`FAULTS=model_503` (every call of the model fails as the provider would): 7 requests -> 503, the alert fires on the
+5th; then the provider is back, 6 minutes later 5 requests -> 200, resolved.
+
+**Drift** (the model, the questions, the documents and the right answers change without a change of the code). The
+detector is the evals: run `make agent-ci` and `make evals` on a schedule (e.g. a weekly `schedule` of the workflow
+of CI, ~$0.2 a run; not enabled here: every run costs money), watch the share of "don't know" and the length and the
+language of the questions in `/api/stats` and `logs/requests.jsonl`, and the `shutdown_date` of the model in the list
+of models of the provider. A new model is one line of `config.toml` and a full run of the evals.
+
 **Tests without network** (`tests/api/`, in `make test` and in the job `checks` of CI): the model is replaced through
 `app.dependency_overrides[get_llm]` by a fake that counts its calls, Redis by fakeredis, the agents run without the
 MCP server. They check 401 and 422 (the counter is not touched), the cache (the model is not called again; spaces; a
@@ -175,7 +223,9 @@ counter, the budget (a refused reservation is given back; 20 at once), the order
 with a failed question, `interrupted` after a restart, a side effect: nothing without a person,
 another key's request is 404, a second "yes" sends nothing twice; personal data masked everywhere
 (the scanner above); the guards through the API (a blocked request reaches no model, is not cached, leaves nothing
-to confirm, the stream says why). The job `docker` of CI builds the image, starts it
+to confirm, the stream says why); the trace id, the log line, the four signals, the alert with `FAULTS=model_503`
+(fires once, the webhook gets one message, resolved once), Langfuse gets masks only and its failure fails no
+request. The job `docker` of CI builds the image, starts it
 with Redis and a fake model and runs `agro/api/smoke.py` over HTTP.
 
 
