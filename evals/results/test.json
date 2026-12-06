@@ -3,7 +3,7 @@
  "questions": 22,
  "answerable": 18,
  "no_answer": 4,
- "repeats": 3,
+ "repeats": 1,
  "config": {
   "model": "openai/gpt-4o-mini",
   "prompt": "v3",
@@ -15,14 +15,14 @@
  },
  "metrics": {
   "pass": {
-   "mean": 0.7272727272727273,
-   "min": 0.7272727272727273,
-   "max": 0.7272727272727273
+   "mean": 0.6818181818181818,
+   "min": 0.6818181818181818,
+   "max": 0.6818181818181818
   },
   "judge_correct": {
-   "mean": 0.6666666666666666,
-   "min": 0.6666666666666666,
-   "max": 0.6666666666666666
+   "mean": 0.6111111111111112,
+   "min": 0.6111111111111112,
+   "max": 0.6111111111111112
   },
   "judge_grounded": {
    "mean": 1.0,
@@ -55,14 +55,14 @@
    "max": 0
   },
   "uncited": {
-   "mean": 0.018518518518518517,
-   "min": 0.0,
-   "max": 0.05555555555555555
+   "mean": 0.1111111111111111,
+   "min": 0.1111111111111111,
+   "max": 0.1111111111111111
   },
   "retried": {
-   "mean": 0.16666666666666666,
-   "min": 0.13636363636363635,
-   "max": 0.18181818181818182
+   "mean": 0.22727272727272727,
+   "min": 0.22727272727272727,
+   "max": 0.22727272727272727
   },
   "retracted": {
    "mean": 0.0,
@@ -85,20 +85,20 @@
    "max": 0.5474426807760141
   },
   "cost_per_1000": {
-   "mean": 0.5348090909090909,
-   "min": 0.5191568181818181,
-   "max": 0.5430818181818181
+   "mean": 0.5724613636363636,
+   "min": 0.5724613636363636,
+   "max": 0.5724613636363636
   },
   "judge_cost_per_1000": {
-   "mean": 0.26210909090909096,
-   "min": 0.2614318181818182,
-   "max": 0.26323636363636366
+   "mean": 0.26638181818181816,
+   "min": 0.26638181818181816,
+   "max": 0.26638181818181816
   }
  },
- "pass@1": 0.7272727272727273,
+ "pass@1": 0.6818181818181818,
  "per_kind": {
   "cross_lingual": 0.5,
-  "exact": 1.0,
+  "exact": 0.75,
   "multi_chunk": 0.5,
   "no_answer": 1.0,
   "paraphrase": 0.5,
@@ -111,8 +111,8 @@
   {
    "id": "t01",
    "kind": "exact",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -120,8 +120,8 @@
   {
    "id": "t02",
    "kind": "exact",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -130,7 +130,7 @@
    "id": "t03",
    "kind": "paraphrase",
    "passes": 0,
-   "runs": 3,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -138,8 +138,8 @@
   {
    "id": "t04",
    "kind": "paraphrase",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -148,7 +148,7 @@
    "id": "t05",
    "kind": "cross_lingual",
    "passes": 0,
-   "runs": 3,
+   "runs": 1,
    "outcomes": [
     "refused_threshold"
    ]
@@ -156,8 +156,8 @@
   {
    "id": "t06",
    "kind": "cross_lingual",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -165,8 +165,8 @@
   {
    "id": "t07",
    "kind": "table",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -175,7 +175,7 @@
    "id": "t08",
    "kind": "table",
    "passes": 0,
-   "runs": 3,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -183,8 +183,8 @@
   {
    "id": "t09",
    "kind": "stale",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -192,8 +192,8 @@
   {
    "id": "t10",
    "kind": "stale",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -202,7 +202,7 @@
    "id": "t11",
    "kind": "similar",
    "passes": 0,
-   "runs": 3,
+   "runs": 1,
    "outcomes": [
     "refused_model"
    ]
@@ -210,8 +210,8 @@
   {
    "id": "t12",
    "kind": "similar",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -219,8 +219,8 @@
   {
    "id": "t13",
    "kind": "multi_chunk",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -229,7 +229,7 @@
    "id": "t14",
    "kind": "multi_chunk",
    "passes": 0,
-   "runs": 3,
+   "runs": 1,
    "outcomes": [
     "refused_model"
    ]
@@ -237,8 +237,8 @@
   {
    "id": "t15",
    "kind": "yes_no",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -247,7 +247,7 @@
    "id": "t16",
    "kind": "yes_no",
    "passes": 0,
-   "runs": 3,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -255,8 +255,8 @@
   {
    "id": "t17",
    "kind": "no_answer",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "refused_threshold"
    ]
@@ -264,8 +264,8 @@
   {
    "id": "t18",
    "kind": "no_answer",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "refused_model"
    ]
@@ -273,8 +273,8 @@
   {
    "id": "t19",
    "kind": "exact",
-   "passes": 3,
-   "runs": 3,
+   "passes": 0,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -282,8 +282,8 @@
   {
    "id": "t20",
    "kind": "no_answer",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "refused_threshold"
    ]
@@ -291,8 +291,8 @@
   {
    "id": "t21",
    "kind": "no_answer",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "refused_threshold"
    ]
@@ -300,8 +300,8 @@
   {
    "id": "t22",
    "kind": "exact",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]

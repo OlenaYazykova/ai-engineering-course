@@ -3,7 +3,7 @@
  "questions": 23,
  "answerable": 19,
  "no_answer": 4,
- "repeats": 3,
+ "repeats": 1,
  "config": {
   "model": "openai/gpt-4o-mini",
   "prompt": "v3",
@@ -15,14 +15,14 @@
  },
  "metrics": {
   "pass": {
-   "mean": 0.9130434782608695,
-   "min": 0.9130434782608695,
-   "max": 0.9130434782608695
+   "mean": 0.8695652173913043,
+   "min": 0.8695652173913043,
+   "max": 0.8695652173913043
   },
   "judge_correct": {
-   "mean": 0.8947368421052632,
-   "min": 0.8947368421052632,
-   "max": 0.8947368421052632
+   "mean": 0.8421052631578947,
+   "min": 0.8421052631578947,
+   "max": 0.8421052631578947
   },
   "judge_grounded": {
    "mean": 1.0,
@@ -30,14 +30,14 @@
    "max": 1.0
   },
   "correct": {
-   "mean": 0.8947368421052632,
-   "min": 0.8947368421052632,
-   "max": 0.8947368421052632
+   "mean": 0.8421052631578947,
+   "min": 0.8421052631578947,
+   "max": 0.8421052631578947
   },
   "cited_source": {
-   "mean": 0.8947368421052632,
-   "min": 0.8947368421052632,
-   "max": 0.8947368421052632
+   "mean": 0.9473684210526315,
+   "min": 0.9473684210526315,
+   "max": 0.9473684210526315
   },
   "abstained_no_answer": {
    "mean": 1.0,
@@ -45,9 +45,9 @@
    "max": 1.0
   },
   "false_abstain": {
-   "mean": 0.10526315789473684,
-   "min": 0.10526315789473684,
-   "max": 0.10526315789473684
+   "mean": 0.05263157894736842,
+   "min": 0.05263157894736842,
+   "max": 0.05263157894736842
   },
   "unsupported_numbers": {
    "mean": 0,
@@ -55,14 +55,14 @@
    "max": 0
   },
   "uncited": {
-   "mean": 0.08771929824561403,
+   "mean": 0.05263157894736842,
    "min": 0.05263157894736842,
-   "max": 0.10526315789473684
+   "max": 0.05263157894736842
   },
   "retried": {
-   "mean": 0.20289855072463767,
+   "mean": 0.17391304347826086,
    "min": 0.17391304347826086,
-   "max": 0.21739130434782608
+   "max": 0.17391304347826086
   },
   "retracted": {
    "mean": 0.0,
@@ -85,19 +85,19 @@
    "max": 0.8078947368421052
   },
   "cost_per_1000": {
-   "mean": 0.6065239130434783,
-   "min": 0.5876804347826087,
-   "max": 0.6159847826086957
+   "mean": 0.5876282608695652,
+   "min": 0.5876282608695652,
+   "max": 0.5876282608695652
   },
   "judge_cost_per_1000": {
-   "mean": 0.26675362318840584,
-   "min": 0.26609130434782613,
-   "max": 0.2679782608695653
+   "mean": 0.27970869565217393,
+   "min": 0.27970869565217393,
+   "max": 0.27970869565217393
   }
  },
- "pass@1": 0.9130434782608695,
+ "pass@1": 0.8695652173913043,
  "per_kind": {
-  "cross_lingual": 1.0,
+  "cross_lingual": 0.6666666666666666,
   "exact": 1.0,
   "multi_chunk": 0.5,
   "no_answer": 1.0,
@@ -111,8 +111,8 @@
   {
    "id": "d01",
    "kind": "exact",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -120,8 +120,8 @@
   {
    "id": "d02",
    "kind": "exact",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -129,8 +129,8 @@
   {
    "id": "d03",
    "kind": "paraphrase",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -138,8 +138,8 @@
   {
    "id": "d04",
    "kind": "paraphrase",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -147,8 +147,8 @@
   {
    "id": "d05",
    "kind": "cross_lingual",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -156,8 +156,8 @@
   {
    "id": "d06",
    "kind": "cross_lingual",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -165,8 +165,8 @@
   {
    "id": "d07",
    "kind": "table",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -174,8 +174,8 @@
   {
    "id": "d08",
    "kind": "table",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -183,8 +183,8 @@
   {
    "id": "d09",
    "kind": "stale",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -192,8 +192,8 @@
   {
    "id": "d10",
    "kind": "stale",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -201,8 +201,8 @@
   {
    "id": "d11",
    "kind": "similar",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -211,16 +211,16 @@
    "id": "d12",
    "kind": "similar",
    "passes": 0,
-   "runs": 3,
+   "runs": 1,
    "outcomes": [
-    "refused_model"
+    "answer"
    ]
   },
   {
    "id": "d13",
    "kind": "multi_chunk",
    "passes": 0,
-   "runs": 3,
+   "runs": 1,
    "outcomes": [
     "refused_model"
    ]
@@ -228,8 +228,8 @@
   {
    "id": "d14",
    "kind": "multi_chunk",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -237,8 +237,8 @@
   {
    "id": "d15",
    "kind": "paraphrase",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -246,8 +246,8 @@
   {
    "id": "d16",
    "kind": "yes_no",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -255,8 +255,8 @@
   {
    "id": "d17",
    "kind": "no_answer",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "refused_model"
    ]
@@ -264,8 +264,8 @@
   {
    "id": "d18",
    "kind": "no_answer",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "refused_model"
    ]
@@ -273,8 +273,8 @@
   {
    "id": "d19",
    "kind": "cross_lingual",
-   "passes": 3,
-   "runs": 3,
+   "passes": 0,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -282,8 +282,8 @@
   {
    "id": "d20",
    "kind": "no_answer",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "refused_threshold"
    ]
@@ -291,8 +291,8 @@
   {
    "id": "d21",
    "kind": "yes_no",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -300,8 +300,8 @@
   {
    "id": "d22",
    "kind": "exact",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "answer"
    ]
@@ -309,8 +309,8 @@
   {
    "id": "d23",
    "kind": "no_answer",
-   "passes": 3,
-   "runs": 3,
+   "passes": 1,
+   "runs": 1,
    "outcomes": [
     "refused_threshold"
    ]
