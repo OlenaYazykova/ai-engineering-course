@@ -1,7 +1,7 @@
 # Homework 3 report: the agent with tools, an MCP server and memory
 
 > This report was written for the git tag `hw3`, where it was `REPORT.md` in the root of the repository. In the
-> current version it lives here, and the report of the current stage (homework 4) is [../REPORT.md](../REPORT.md).
+> current version it lives here, and the report of homework 4 is [hw4.md](hw4.md) and the report of the course project [../REPORT.md](../REPORT.md).
 
 An agent for agro analysts: it answers from the bulletins (search over the corpus of homework 2), from the data of
 the company's fields (its own MCP server with access rules) and from the weather (Open-Meteo), remembers facts about

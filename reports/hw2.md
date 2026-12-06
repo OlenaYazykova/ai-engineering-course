@@ -1,7 +1,7 @@
 # Homework 2 report: RAG over agro bulletins + evals in CI
 
 > This report was written for the git tag `hw2`, where it was `REPORT.md` in the root of the repository. In the
-> current version it lives here, and the report of the current stage (homework 4) is [../REPORT.md](../REPORT.md).
+> current version it lives here, and the report of homework 4 is [hw4.md](hw4.md) and the report of the course project [../REPORT.md](../REPORT.md).
 
 An assistant that answers an agro analyst's questions from Ukrainian and English agrometeorological
 bulletins and crop statistics, with a source for every statement, says "not in the documents" when the
