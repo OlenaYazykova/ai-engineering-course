@@ -13,6 +13,9 @@
     GET  /api/health           Redis, the index, the MCP servers, the model
     GET  /api/stats            the four golden signals and the cost of the last 5 (or ?minutes=60) minutes
     GET  /api/alerts           the rule of the alert, its state and its events; GET /metrics: Prometheus text
+    GET  /api/map, /api/fields/values, /api/fields/{id}/series      the map and the chart of the fields (fields.py)
+    GET  /api/monitor/series, /api/dont-know, /api/traces/{id}      the monitoring of the analyst (fields.py)
+    GET  /                     the interface: agro/api/ui/ (index.html, app.css, app.js), served from /ui
 Every response has the header X-Trace-Id: the id of the request in logs/requests.jsonl (and in Langfuse).
 
 Created once in the lifespan: the client of the model (async), one HTTP client, Redis, one agent per user of
@@ -34,14 +37,15 @@ from dataclasses import dataclass, field
 import httpx
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 from fastapi.sse import EventSourceResponse, format_sse_event
 
 from ..agent import pii
 from ..agent.tools import SearchQueue
 from ..common.settings import ROOT
-from . import config, failover, observe, service
+from . import config, failover, fields, observe, service
 from .deps import get_agent, get_agents, get_client, get_llm, get_runtime
 from .schemas import (Approval, ApprovalDecision, AskRequest, AskResponse, BatchRequest, FeedbackRequest,
                       FeedbackResponse, Health, JobAccepted, JobStatus, Me, Memory)
@@ -233,6 +237,16 @@ class TraceId:
 
 
 app.add_middleware(TraceId)
+app.include_router(fields.router)          # the map, the chart of a field, the monitoring of the interface
+UI = ROOT / "agro" / "api" / "ui"
+app.mount("/ui", StaticFiles(directory=UI), name="ui")         # the page: plain HTML, CSS and JavaScript, no CDN
+
+
+@app.get("/", include_in_schema=False)
+async def page():
+    """The interface (course project): the agent, the map of the fields, the monitoring; data through /api/..."""
+    return FileResponse(UI / "index.html")
+
 
 
 def trace_id_of(request: Request) -> str:
@@ -484,6 +498,7 @@ async def feedback(body: FeedbackRequest, agent=Depends(get_agent)):
 @app.get("/api/me", response_model=Me)
 async def me(client=Depends(get_client), rt: Runtime = Depends(get_runtime)):
     return {"user": client.user, "name": client.name, "clusters": list(client.clusters), "key_id": client.key_id,
+            "monitor": client.user in rt.settings.monitor_users,
             "limits": {"rate_per_minute": rt.settings.rate_per_minute,
                        "used_this_minute": await rt.store.requests_this_minute(client.key_id),
                        "budget_usd_per_day": rt.settings.budget_usd_per_day,

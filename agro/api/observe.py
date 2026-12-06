@@ -41,6 +41,7 @@ is below the threshold again (or no request reached the model in the window).
 """
 
 import asyncio
+import calendar
 import json
 import logging
 import os
@@ -246,6 +247,32 @@ async def window(r, minutes: int = WINDOW, now: float | None = None) -> dict:
         first += [float(x) for x in await r.lrange(f"obs:first:{m}", 0, -1)]
         queue += [float(x) for x in await r.lrange(f"obs:queue:{m}", 0, -1)]
     return {"totals": totals, "by_key": by_key, "lat": lat, "first": first, "queue": queue}
+
+
+def epoch_of(stamp: str) -> float | None:
+    """The time of a line of the log (UTC, "%Y-%m-%dT%H:%M:%S") as seconds of the epoch."""
+    try:
+        return calendar.timegm(time.strptime(stamp, "%Y-%m-%dT%H:%M:%S"))
+    except (TypeError, ValueError):
+        return None
+
+
+async def series(r, minutes: int = 60, now: float | None = None) -> list[dict]:
+    """Every minute of the window, oldest first: requests, p95 of the latency of the model, the share of the errors
+    of the primary model among the requests that reached it, blocks of the guards, "don't know", $ (the sparklines
+    of the interface; the same counters as stats())."""
+    last = minute(now)
+    out = []
+    for m in range(last - minutes + 1, last + 1):
+        t = {f: float(v) for f, v in (await r.hgetall(f"obs:m:{m}")).items()}
+        lat = [float(x) for x in await r.lrange(f"obs:lat:{m}:model", 0, -1)]
+        reached = t.get("model_requests", 0)
+        out.append({"minute": time.strftime("%H:%M", time.gmtime(m * 60)), "requests": int(t.get("requests", 0)),
+                    "latency_p95_ms": pct(lat, 95), "provider_errors": int(t.get("provider_error", 0)),
+                    "provider_error_rate": round(t.get("provider_error", 0) / reached, 3) if reached else None,
+                    "guard_blocks": int(t.get("guard_block", 0)), "dont_know": int(t.get("outcome_dont_know", 0)),
+                    "usd": round(t.get("usd", 0.0), 5)})
+    return out
 
 
 def _ms(values: list[float]) -> dict:

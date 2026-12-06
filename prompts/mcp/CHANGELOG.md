@@ -5,7 +5,7 @@ description of every argument) and the resource `agro://metrics` (`metrics-<vers
 (`agro/mcp_server/server.py`) puts them into `tools/list` and `resources/read` when it starts and refuses to start
 when a tool or an argument has no description or the file describes one that does not exist. The version is
 `AGRO_MCP_TOOLS` (default `v1`); the agent sets it from `config.toml [agent] mcp_tools`, `.mcp.json` and
-`make mcp-server` use v2. Changes are measured on the dev tasks, like the prompts of the agent.
+`make mcp-server` use v3. Changes are measured on the dev tasks, like the prompts of the agent.
 
 ## v1
 
@@ -23,3 +23,12 @@ NDVI (AD20). get_field_metric, `field_id`: pass the string whole, as the user wr
 server checks the format; `metric` (also of get_group_metric): pass the name as in the question, also when it is
 not in the list — the server answers which metrics exist; do not replace it by a similar one.
 `metrics-v2.md` is the same as `metrics-v1.md`.
+
+## v3
+
+Why: the interface of the course project showed that a deviation of the soil temperature in % says nothing (a norm
+near 0 °C in winter gives −35 % for one degree). get_field_metric and get_group_metric return for `soil_temp_<layer>`
+`deviation_c`, the difference from the norm in °C, and `deviation_pct` empty; for the other metrics nothing changes.
+The description of the data is still `metrics-v2.md`: it goes into the system prompt, and a line about the
+temperature added there was retold by the model in an answer about its sources and withdrawn as a leak of the prompt
+(AD45 of dev).

@@ -18,9 +18,7 @@ The descriptions of the tools and of their arguments are not here: prompts/mcp/t
 
 import json
 import os
-import sqlite3
 import sys
-from collections import Counter
 from datetime import date
 from typing import Annotated, Literal
 
@@ -31,12 +29,15 @@ from pydantic import BaseModel, Field
 
 from ..agent.settings import AGENT_DATA
 from ..common.settings import ROOT
+from . import fielddata as fd
 from .db import DB, METRICS
+from .fielddata import NOT_A_CROP, SOURCES, UNITS
 
 PROMPTS = ROOT / "prompts" / "mcp"
 VERSION = os.getenv("AGRO_MCP_TOOLS", "v1")
 DESCRIPTIONS = json.loads((PROMPTS / f"tools-{VERSION}.json").read_text(encoding="utf-8"))
-METRICS_TEXT = (PROMPTS / f"metrics-{VERSION}.md").read_text(encoding="utf-8")
+METRICS_OF = {"v3": "v2"}          # tools v3 changed a result, not the description of the data (it is in the system prompt)
+METRICS_TEXT = (PROMPTS / f"metrics-{METRICS_OF.get(VERSION, VERSION)}.md").read_text(encoding="utf-8")
 USERS = json.loads((AGENT_DATA / "users.json").read_text(encoding="utf-8"))
 USER = os.getenv("AGRO_USER", "analyst")
 if USER not in USERS:
@@ -44,27 +45,20 @@ if USER not in USERS:
 ALLOWED = set(USERS[USER]["clusters"])
 DB_PATH = os.getenv("AGRO_DB", str(DB))
 
-NORM_YEARS = range(2018, 2026)
-MAX_DAYS, MAX_FIELDS, MAX_LIST = 184, 30, 50
-NOT_A_CROP = {"unknown", "Після збирання", "Пар"}
-SOURCES = {"moisture": "ERA5-Land (ECMWF), загальний запас води", "soil_temp": "ERA5-Land (ECMWF)",
-           "lai": "MODIS MCD15A3H", "fpar": "MODIS MCD15A3H", "ndvi": "Sentinel-3"}
-UNITS = {"moisture": "мм", "soil_temp": "°C", "lai": "м²/м²", "fpar": "частка 0–1", "ndvi": "індекс"}
+MAX_FIELDS, MAX_LIST = 30, 50
 
 
 if not os.path.exists(DB_PATH):
     sys.exit(f"the database {DB_PATH} is not there: run `make agent-db`")
 
 
-def connect() -> sqlite3.Connection:
-    db = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True, check_same_thread=False)
-    db.execute("PRAGMA query_only = ON")
-    return db
+def connect():
+    """A read-only connection to the database of the server (mode=ro, PRAGMA query_only)."""
+    return fd.connect(DB_PATH)
 
 
 DBC = connect()
-FIELDS = {r[0]: dict(zip(("field_id", "cluster", "unit", "region", "district"), r))
-          for r in DBC.execute("SELECT field_id, cluster, unit, region, district FROM fields ORDER BY field_id")}
+FIELDS = fd.fields_of(DBC)
 REGIONS = tuple(sorted({f["region"] for f in FIELDS.values()}))
 DISTRICTS = {f["district"] for f in FIELDS.values()}
 UNITS_OF_DATA = {f["unit"] for f in FIELDS.values()}
@@ -109,6 +103,7 @@ class FieldMetric(BaseModel):
     norm_years: int
     deviation_pct: float | None
     culture: str | None
+    deviation_c: float | None = None        # the soil temperature: the difference from the norm, °C
     days: int
     unit: str
     source: str
@@ -130,6 +125,7 @@ class GroupMetric(BaseModel):
     norm_years: int
     deviation_pct: float | None
     unavailable_fields: int
+    deviation_c: float | None = None        # the soil temperature: the difference from the norm, °C
     unit: str
     source: str
     fields_total: int | None = None
@@ -154,81 +150,28 @@ class FactsResult(BaseModel):
     bulletins: list[BulletinFacts]
 
 
-# ---------------------------------------------------------------- helpers
+# ---------------------------------------------------------------- helpers (the computation: fielddata.py)
+
+def _tool_error(e: fd.FieldError) -> ToolError:
+    return ToolError(str(e))
+
 
 def _period(date_from: date, date_to: date) -> tuple[int, str, str]:
-    if date_to < date_from:
-        raise ToolError("422: date_to is earlier than date_from")
-    if date_from.year != date_to.year:
-        raise ToolError("422: the period must be within one year (the norm is the same window of other years)")
-    if (date_to - date_from).days + 1 > MAX_DAYS:
-        raise ToolError(f"422: the period is longer than {MAX_DAYS} days: ask for a shorter one")
-    return date_from.year, date_from.isoformat()[5:], date_to.isoformat()[5:]
-
-
-def _kind(metric: str) -> str:
-    return metric.split("_")[0] if metric.startswith("moisture") else "soil_temp" if metric.startswith("soil") else metric
-
-
-def _round(v: float | None, n: int = 3) -> float | None:
-    return None if v is None else round(v, n)
-
-
-def _deviation(value: float, norm: float | None) -> float | None:
-    return None if not norm else round(100 * (value - norm) / norm, 1)
-
-
-def _mean(rows: list[tuple], col: int = 1) -> float | None:
-    vals = [r[col] for r in rows if r[col] is not None]
-    return sum(vals) / len(vals) if vals else None
+    try:
+        return fd.period(date_from, date_to)
+    except fd.FieldError as e:
+        raise _tool_error(e) from None
 
 
 def _rows(metric: str, ids: list[str], year: int, md_from: str, md_to: str) -> list[tuple]:
-    """(field_id, value, culture) of the days of the window of one year, fixed query with parameters."""
-    if not ids:
-        return []
-    marks = ",".join("?" * len(ids))
-    a, b = f"{year}-{md_from}", f"{year}-{md_to}"
-    if metric == "ndvi":
-        sql = (f"SELECT n.field_id, n.ndvi, d.culture FROM ndvi n LEFT JOIN daily d ON d.field_id = n.field_id "
-               f"AND d.date = n.date WHERE n.field_id IN ({marks}) AND n.date BETWEEN ? AND ?")
-    else:
-        sql = f"SELECT field_id, {METRICS[metric][0]}, culture FROM daily WHERE field_id IN ({marks}) AND date BETWEEN ? AND ?"
-    return DBC.execute(sql, (*ids, a, b)).fetchall()
+    return fd.rows(DBC, metric, ids, year, md_from, md_to)
 
 
 def _norm(metric: str, ids: list[str], year: int, md_from: str, md_to: str) -> tuple[float | None, int]:
-    other = [m for y in NORM_YEARS if y != year
-             for m in [_mean(_rows(metric, ids, y, md_from, md_to))] if m is not None]
-    return (sum(other) / len(other) if other else None), len(other)
+    return fd.norm(DBC, metric, ids, year, md_from, md_to)
 
 
-def _main_crop(field_id: str, year: int) -> str | None:
-    rows = DBC.execute("SELECT culture FROM daily WHERE field_id = ? AND date BETWEEN ? AND ?",
-                       (field_id, f"{year}-04-01", f"{year}-09-30")).fetchall()
-    counts = Counter(r[0] for r in rows if r[0] not in NOT_A_CROP)
-    return counts.most_common(1)[0][0] if counts else None
-
-
-def _span(metric: str, field_id: str) -> str:
-    table, col = ("ndvi", "ndvi") if metric == "ndvi" else ("daily", METRICS[metric][0])
-    lo, hi = DBC.execute(f"SELECT MIN(date), MAX(date) FROM {table} WHERE field_id = ? AND {col} IS NOT NULL",
-                         (field_id,)).fetchone()
-    return f"{lo} … {hi}" if lo else "немає жодного значення"
-
-
-def _genitive(cluster: str) -> str:
-    return cluster.replace("Кластер ", "Кластера ")
-
-
-def _check_field(field_id: str) -> dict:
-    f = FIELDS.get(field_id)
-    if f is None:
-        raise ToolError(f"404: поля {field_id} немає серед полів компанії (F-001 … F-{len(FIELDS):03d})")
-    if f["cluster"] not in ALLOWED:
-        raise ToolError(f"403: поле {field_id} належить до {_genitive(f['cluster'])}; користувач {USER} має доступ лише до "
-                        f"{', '.join(sorted(ALLOWED))}. Доступ надає адміністратор.")
-    return f
+_kind, _round, _deviation, _mean, _genitive = fd.kind, fd.rounded, fd.deviation, fd.mean, fd.genitive
 
 
 def _group(region: str | None, district: str | None, unit: str | None) -> tuple[list[str], int]:
@@ -265,7 +208,7 @@ def list_fields(region: Annotated[Region | None, described("list_fields", "regio
     ids, hidden = _group(region, district, unit)
     rows = []
     for fid in ids:
-        main = _main_crop(fid, year) if year else None
+        main = fd.main_crop(DBC, fid, year) if year else None
         if crop and main != crop:
             continue
         rows.append(FieldRow(**FIELDS[fid], crop=main))
@@ -278,20 +221,10 @@ def get_field_metric(field_id: Annotated[str, described("get_field_metric", "fie
                      date_from: Annotated[date, described("get_field_metric", "date_from", ge=date(2018, 1, 1))],
                      date_to: Annotated[date, described("get_field_metric", "date_to", le=date(2026, 12, 31))]
                      ) -> FieldMetric:
-    _check_field(field_id)
-    year, a, b = _period(date_from, date_to)
-    rows = _rows(metric, [field_id], year, a, b)
-    value = _mean(rows)
-    if value is None:
-        raise ToolError(f"404: немає {metric} поля {field_id} за {date_from} … {date_to}; дані поля: "
-                        f"{_span(metric, field_id)}")
-    norm, years = _norm(metric, [field_id], year, a, b)
-    crops = Counter(r[2] for r in rows if r[2] and r[2] not in NOT_A_CROP)
-    kind = _kind(metric)
-    return FieldMetric(field_id=field_id, metric=metric, date_from=str(date_from), date_to=str(date_to),
-                       value=round(value, 3), norm=_round(norm), norm_years=years, deviation_pct=_deviation(value, norm),
-                       culture=crops.most_common(1)[0][0] if crops else None, days=len(rows), unit=UNITS[kind],
-                       source=SOURCES[kind])
+    try:
+        return FieldMetric(**fd.field_metric(DBC, FIELDS, field_id, metric, date_from, date_to, ALLOWED, USER))
+    except fd.FieldError as e:
+        raise _tool_error(e) from None
 
 
 @server.tool(description=DESCRIPTIONS["get_group_metric"]["description"], annotations=READ_ONLY)
@@ -316,7 +249,8 @@ def get_group_metric(metric: Annotated[Metric, described("get_group_metric", "me
                       group={k: v for k, v in (("region", region), ("district", district), ("unit", unit),
                                                ("crop", crop)) if v},
                       n_fields=len(ids), value=round(value, 3), norm=_round(norm), norm_years=years,
-                      deviation_pct=_deviation(value, norm), unavailable_fields=hidden, unit=UNITS[kind],
+                      deviation_pct=_deviation(value, norm, metric), deviation_c=fd.deviation_c(value, norm, metric),
+                      unavailable_fields=hidden, unit=UNITS[kind],
                       source=SOURCES[kind])
     if by_field:
         per = [FieldValue(field_id=i, value=_round(_mean([r for r in rows if r[0] == i]))) for i in ids]

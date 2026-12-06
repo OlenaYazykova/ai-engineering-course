@@ -33,9 +33,20 @@ class AskRequest(Strict):
 
 
 class Source(BaseModel):
-    doc_id: str
+    doc_id: str                     # a bulletin; for the field data "mcp:<tool>" (kind "data")
     title: str | None = None
     period: str | None = None
+    kind: Literal["doc", "data", "weather"] = "doc"
+    source: str | None = None       # the field data: the product (MODIS MCD15A3H, ERA5-Land, Sentinel-3); the weather: Open-Meteo
+    field_id: str | None = None
+    group: dict[str, str] | None = None
+    metric: str | None = None
+    place: str | None = None        # the weather (kind "weather", "tool:get_weather" / "tool:get_forecast"): the place,
+    latitude: float | None = None   # the point, the days and their totals
+    longitude: float | None = None
+    forecast: bool | None = None
+    days: list[dict] | None = None
+    summary: dict | None = None
 
 
 class PendingAction(BaseModel):
@@ -61,6 +72,7 @@ class AskResponse(BaseModel):
     withdrawn: bool = False
     cached: bool = False
     pending_action: PendingAction | None = None
+    denied: list[dict[str, str]] = []   # the calls refused by the rights of the key (403): what they asked for
     session_id: str | None = None
     trace_id: str
     model: str
@@ -157,6 +169,7 @@ class Me(BaseModel):
     clusters: list[str]
     key_id: str
     limits: Limits
+    monitor: bool = False           # the tab of the monitoring (config.toml [api] monitor_users)
 
 
 class Health(BaseModel):

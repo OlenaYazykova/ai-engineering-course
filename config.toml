@@ -166,7 +166,7 @@ judge_cache = true      # replay identical T=0 requests from .cache/judge/
 model = "gpt4o_mini"
 system = "v5"            # prompts/agent/system-<v>.txt
 tools = "v2"             # prompts/agent/tools-<v>.json
-mcp_tools = "v2"         # prompts/mcp/tools-<v>.json + metrics-<v>.md (the MCP server of the field data)
+mcp_tools = "v3"         # prompts/mcp/tools-<v>.json + metrics-<v>.md (the MCP server of the field data)
 today = ""               # "" = the real date
 max_steps = 8            # model calls per request
 max_tool_calls = 12      # tool calls per request (a model may ask for several in one step)
@@ -201,6 +201,7 @@ job_ttl_seconds = 86400     # the state of a batch job
 batch_max = 10              # questions in one batch job: at most the limit of a minute (more is 422)
 question_max_chars = 2000   # a longer question: 422, the model is not called
 search_slots = 1            # searches at once (the reranker on CPU); the rest wait in the queue
+monitor_users = ["director"]           # the monitoring of the interface (masked questions of every user, traces)
 fallback_model = "mistral_small"       # the fallback model ([models.*]) after a timeout, 429 or 5xx of the primary
 breaker_failures = 3        # the circuit breaker: 3 retriable errors of the primary model in 60 s ...
 breaker_window = 60

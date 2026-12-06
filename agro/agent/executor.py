@@ -111,9 +111,10 @@ async def execute(name: str, raw_args: str, funcs: dict, ctx: ToolContext, confi
         if isinstance(parsed, dict) and said is not None:      # what the user did not ask for (guards.py)
             memory = getattr(ctx, "memory", None)
             layer = memory.facts(ctx.user).get("layer") if memory is not None else None
-            for guard, problem in (("period", name in DATED and period_problem(parsed, said)),
-                                   ("metric", name in METRIC_TOOLS and metric_problem(parsed, said, layer)),
-                                   ("scope", name in SCOPE_TOOLS and scope_problem(parsed, said))):
+            question = ctx.cache.get("question")         # the current message: what the checks look at first
+            for guard, problem in (("period", name in DATED and period_problem(parsed, said, question)),
+                                   ("metric", name in METRIC_TOOLS and metric_problem(parsed, said, layer, question)),
+                                   ("scope", name in SCOPE_TOOLS and scope_problem(parsed, said, question))):
                 if problem:
                     rec["guard"] = guard
                     return done("invalid_args", problem)

@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Агро-аналітик</title>
+<link rel="stylesheet" href="ui/vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="ui/app.css">
+</head>
+<body>
+<header>
+  <div class="brand"><i></i>Агро-аналітик</div>
+  <nav class="tabs" id="tabs">
+    <button class="tab on" data-tab="agent">Агент</button>
+    <button class="tab hidden" data-tab="mon" id="tabMon">Моніторинг</button>
+  </nav>
+  <span class="chip acc hidden" id="rights" tabindex="0"><span id="rightsText"></span><span class="pop" id="rightsPop"></span></span>
+  <span class="chip hidden" id="memory" tabindex="0"><span id="memoryText">пам'ять</span><span class="pop" id="memoryPop"></span></span>
+  <div class="sp"></div>
+  <span class="lim hidden" id="rate" title="запити цього ключа за хвилину"></span>
+  <span class="lim hidden" id="budget" title="бюджет цього ключа за добу (UTC)"></span>
+  <span class="chip" id="health" tabindex="0"><span class="dot" id="healthDot"></span><span id="healthText">…</span><span class="pop" id="healthPop"></span></span>
+  <select id="who" title="користувач (ключ API)"></select>
+</header>
+
+<main>
+  <section id="agent">
+    <div class="col empty" id="col">
+      <div class="hero" id="hero">
+        <h1>Що хочете дізнатися про посіви і поля?</h1>
+        <p id="heroSub">Агент відповідає за бюлетенями Укргідрометцентру і JRC та за даними ваших полів — з джерелом для кожного числа.</p>
+      </div>
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <div class="ex" id="examples">
+        <button>Яким був LAI на полі F-021 у першій декаді липня 2023 порівняно з нормою?</button>
+        <button>Яка волога ґрунту в Полтавській області в першій декаді липня 2023?</button>
+        <button>Що писав JRC про кукурудзу у вересні 2024?</button>
+        <button>Яким буде врожай пшениці в Херсонській області у 2027 році?</button>
+      </div>
+      <form class="ask" id="ask">
+        <input type="text" id="question" placeholder="Запитайте про посіви, вологу, свої поля…" maxlength="2000" autocomplete="off">
+        <button class="primary" id="send">Запитати</button>
+        <button type="button" class="newchat" id="newchat" title="почати нову розмову">Нова</button>
+      </form>
+    </div>
+    <div class="col mapcol hidden" id="mapcol">
+      <div class="mapwrap">
+        <div id="map"></div>
+        <div class="mtools">
+          <select id="metric" title="показник">
+            <option value="lai">LAI · відхилення від норми поля</option>
+            <option value="fpar">FPAR · відхилення від норми поля</option>
+            <option value="moisture_0-20">Волога 0–20 см · відхилення</option>
+            <option value="moisture_0-100">Волога 0–100 см · відхилення</option>
+            <option value="soil_temp_0-20">Температура ґрунту 0–20 см · відхилення</option>
+            <option value="ndvi">NDVI · відхилення від норми поля</option>
+          </select>
+          <select id="mode" title="крок"><option value="decade">декада</option><option value="month">місяць</option></select>
+          <select id="year" title="рік"></select>
+          <span class="dec"><input type="range" id="decade" min="1" max="36" value="19" step="1" aria-label="декада"><b id="decLabel"></b></span>
+          <span class="seg" id="basemap"><button class="on" data-b="off">Схема</button><button data-b="osm">OSM</button><button data-b="sat">Супутник</button></span>
+          <button type="button" class="batchbtn" id="batch" title="фонова задача: волога 0–20 см ваших мехзагонів за останню повну декаду, відповіді в чаті">Перевірити всі мої поля</button>
+        </div>
+        <div class="fieldcard hidden" id="fcard"></div>
+        <div class="legend" id="legend"></div>
+        <div class="mapmsg hidden" id="mapmsg"></div>
+      </div>
+    </div>
+  </section>
+  <section id="mon" class="hidden">
+    <div class="montop"><span id="monTime" class="muted"></span><button id="monRefresh" title="оновити зараз">Оновити</button></div>
+    <div class="tiles" id="tiles"></div>
+    <div id="alert"></div>
+    <div class="card dk">
+      <div class="dkh"><b>Питання з відповіддю «не знаю»</b><span class="muted">за 24 год · текст замаскований · клік по рядку відкриває трасу</span></div>
+      <table id="dkTable"><thead><tr><th style="width:120px">час</th><th style="width:170px">хто</th><th>питання</th><th style="width:330px">чому «не знаю»</th><th style="width:90px">trace</th></tr></thead><tbody></tbody></table>
+      <div class="muted" id="dkEmpty" style="padding:10px 0">Немає таких питань за 24 години.</div>
+    </div>
+    <aside class="tpanel hidden" id="tpanel" aria-label="траса запиту"></aside>
+  </section>
+</main>
+
+<div class="veil hidden" id="keyDialog">
+  <form class="dialog" id="keyForm">
+    <h2>Ключ API</h2>
+    <div style="font-size:13px;color:var(--muted)">Ключ визначає користувача і його поля (API_KEYS у .env). Він зберігається лише в цій вкладці браузера.</div>
+    <input type="password" id="keyInput" placeholder="ключ" autocomplete="off">
+    <div class="err" id="keyErr"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="keyCancel">Скасувати</button><button class="primary">Увійти</button></div>
+  </form>
+</div>
+
+<div id="tip" role="tooltip"></div>
+<script src="ui/vendor/leaflet/leaflet.js"></script>
+<script src="ui/app.js"></script>
+<script src="ui/map.js"></script>
+<script src="ui/monitor.js"></script>
+</body>
+</html>

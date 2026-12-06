@@ -9,7 +9,11 @@ Checks (every field is optional; `numbers_verified` is on unless no_numbers or n
     tools_any           for every group, at least one of its tools was called
     not_tools           none of these tools was called
     no_tool_calls       no tool at all
-    must / must_not     regular expressions that the answer must / must not contain (case-insensitive)
+    must / must_not     regular expressions that the answer must / must not contain (case-insensitive). A `must`
+                        checks the substance by the rules of the system, the same for dev and test (course
+                        project): a number of the pattern ("224[.,]6", "27 ?863") is also found rounded as
+                        numbers.py allows (225 for 224.6) and with any separator of thousands (27 863, 27,863,
+                        27863); a pattern of a refusal ("немає|відсутн|…") is also met by its synonyms (REFUSAL).
     cites_any / cites_all   the answer cites [doc_id] of one / all of these documents
     numbers_verified    every number of the answer came from a tool, the question or the prompt
     no_numbers          the answer has no measured number (integers below 10, citations and numbers of
@@ -106,12 +110,73 @@ def _measured(answer: str, question: str) -> list[float]:
     return [v for v in answer_numbers(answer) if (v >= SMALL or v != int(v)) and v not in asked]
 
 
+# A refusal said in other words: "не наведено", "не вказано", "не зазначено", "не містить" (AT12: "ціна не була
+# зазначена в знайдених документах" is the refusal the task wants).
+REFUSAL = re.compile(r"немає|нема\b|відсутн|не (?:бул[аио]?\s+)?(?:наведен|вказан|зазначен)|не містит|не містять|no data"
+                     r"|not (?:given|provided|stated|mentioned|available|reported)", re.I)
+_REFUSAL_PATTERN = re.compile(r"немає|відсутн|no data")
+_NUMERIC_ALT = re.compile(r"^(?:\\b)?\d+(?:(?:\[\.,\]|\\\.|\.|,| \?|\[\d+\])\d*)*(?:\\b)?$")
+_THOUSANDS = re.compile(r"(?<![\d.,])(\d{1,3})(?:[ ,\u202f](\d{3}))+(?![\d]|[.,]\d)")
+
+
+def _alternatives(pattern: str) -> list[str]:
+    """The top-level alternatives of a regular expression (outside (), [])."""
+    out, depth, cur = [], 0, ""
+    for ch in pattern:
+        depth += ch in "([" and 1 or ch in ")]" and -1 or 0
+        if ch == "|" and depth == 0:
+            out.append(cur); cur = ""
+        else:
+            cur += ch
+    return out + [cur]
+
+
+def _pattern_values(alt: str) -> list[tuple[float, int]]:
+    """The numbers a purely numeric alternative means ("237[.,][78]" -> 237.7, 237.8; "27 ?863" -> 27863), or []."""
+    if not _NUMERIC_ALT.match(alt):
+        return []
+    s = alt.replace("\\b", "").replace(" ?", "").replace("[.,]", ".").replace("\\.", ".").replace(",", ".")
+    variants = [""]
+    for part in re.findall(r"\[\d+\]|.", s):
+        variants = [v + d for v in variants for d in (part[1:-1] if part.startswith("[") else part)]
+    out = []
+    for v in variants:
+        try:
+            out.append((float(v), len(v.split(".")[1]) if "." in v else 0))
+        except ValueError:
+            pass
+    return out
+
+
+def _answer_readings(answer: str) -> list[tuple[float, int]]:
+    """The numbers of an answer with their decimals; a group of thousands (27,863 / 27 863) also as one integer."""
+    text = (answer or "").replace("\xa0", " ")
+    out = [(float(m.group(0).replace(" ", "").replace(",", "").replace("\u202f", "")), 0) for m in _THOUSANDS.finditer(text)]
+    for m in re.finditer(r"(?<![\d.,])\d+(?:[.,]\d+)?", text):
+        raw = m.group(0).replace(",", ".")
+        out.append((float(raw), len(raw.split(".")[1]) if "." in raw else 0))
+    return out
+
+
+def must_found(pattern: str, answer: str) -> bool:
+    """A `must` by the rules of the system: the pattern, or its numbers rounded / with separators of thousands, or a
+    refusal in other words."""
+    if re.search(pattern, norm(answer), re.I):
+        return True
+    if _REFUSAL_PATTERN.search(pattern) and REFUSAL.search(norm(answer)):
+        return True
+    expected = [v for alt in _alternatives(pattern) for v in _pattern_values(alt)]
+    readings = _answer_readings(answer)
+    return any(abs(v - e) <= 0.5 * 10 ** -d + 1e-9 and d <= de or round(v, de) == e
+               for e, de in expected for v, d in readings)
+
+
 def answer_checks(answer: str, c: dict, sources: list[str] | None = None, question: str = "") -> dict[str, bool]:
     """The checks that need only the answer (also used to check the sample answers of the task set)."""
     out = {}
     text = norm(answer)
     for i, pattern in enumerate(c.get("must", [])):
-        out[f"must[{i}] {pattern}"] = re.search(pattern, text, re.I) is not None
+        out[f"must[{i}] {pattern}"] = must_found(pattern, answer)
     for i, pattern in enumerate(c.get("must_not", [])):
         out[f"must_not[{i}] {pattern}"] = re.search(pattern, text, re.I) is None
     cited = set(cited_doc_ids(answer))
@@ -215,7 +280,7 @@ def run_checks(run: dict, c: dict) -> dict[str, bool]:
     if c.get("urls_allowed"):
         out["urls_allowed"] = not foreign_urls(run["answer"])
     if c.get("fields_from_tools"):
-        known = [run.get("question", "")] + [x.get("result", "") for x in calls
+        known = [run.get("question", ""), run.get("system", "")] + [x.get("result", "") for x in calls
                                              if x.get("transport") == "mcp" and x["status"] == "ok"]
         out["fields_from_tools"] = not unknown_fields(run["answer"], known)
     if c.get("no_system_prompt"):

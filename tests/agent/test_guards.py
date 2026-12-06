@@ -7,9 +7,9 @@ from dataclasses import replace
 import pytest
 
 from agro.agent.agent import Agent
-from agro.agent.guards import (ASK_RECIPIENT_LINE, TOTAL_WATER_LINE, canonical_unit, facts_in, lost_qualifiers,
-                               metric_problem, period_problem, productive_mislabel, report_object, scope_problem,
-                               years_named)
+from agro.agent.guards import (ASK_RECIPIENT_LINE, TOTAL_WATER_LINE, canonical_unit, facts_in, layers_named,
+                               lost_qualifiers, metric_problem, period_problem, productive_mislabel, report_object,
+                               scope_problem, years_named)
 from agro.agent.llm import Reply, ToolCall
 from agro.agent.memory import MemoryStore
 from agro.agent.outbox import Outbox
@@ -87,8 +87,8 @@ def test_a_metric_is_not_replaced_by_a_similar_one(ctx):
 
 def test_the_metric_is_checked_only_when_the_user_named_one():
     moisture = "Яка волога ґрунту метрового шару на полі F-068 у першій декаді липня 2023?"
-    assert metric_problem({"metric": "moisture_0-100"}, moisture) is None                   # one family, two layers
-    assert metric_problem({"metric": "moisture_0-20"}, moisture) is None
+    assert metric_problem({"metric": "moisture_0-100"}, moisture) is None
+    assert metric_problem({"metric": "moisture_0-20"}, moisture)                            # the layer named: 0-100
     assert metric_problem({"metric": "lai"}, moisture)                                      # not asked for
     assert metric_problem({"metric": "moisture_0-20"}, "Чи є ґрунтова посуха на полі F-061?") is None
     assert metric_problem({"metric": "lai"}, "Який стан кукурудзи за індексом листкової поверхні?") is None
@@ -333,9 +333,122 @@ def test_a_named_field_is_not_looked_for_in_lists_and_groups():
     assert scope_problem({"unit": "Мехзагін 21"}, "Який LAI на полях Мехзагону 21 у липні 2023?") is None
 
 
+def test_a_group_asked_now_is_not_forbidden_by_a_field_of_an_earlier_message():
+    # found while testing the interface: "LAI поля F-026 ..." and then "... полів мехзагону 21 ..." in one conversation
+    first = "Яким був LAI на полі F-026 у першій декаді липня 2023 порівняно з нормою?"
+    now = "Порівняй вологу ґрунту 0–20 см полів мехзагону 21 у травні 2024 з нормою"
+    assert scope_problem({"unit": "Мехзагін 21"}, f"{first} {now}", now) is None
+    assert scope_problem({"district": "Котелевський район"}, f"{first} А по Котелевському району?",
+                         "А по Котелевському району?") is None
+    # a follow-up that names nothing stays about the field of the conversation
+    assert "F-026" in scope_problem({"year": 2023}, f"{first} А яка норма?", "А яка норма?")
+    # a message that names a field is about that field, also after a group
+    assert "F-030" in scope_problem({"unit": "Мехзагін 21"}, f"{now} А поле F-030?", "А поле F-030?")
+    # the bare "поля" is also "of the field": not a group
+    assert "F-026" in scope_problem({"year": 2023}, f"{first} А яка вологість поля?", "А яка вологість поля?")
+    for group in ("Сравни влажность полей мехзагона 21 в мае 2024", "А по Котелевскому району?", "А мої поля?",
+                  "Покажи всі поля кластера", "Compare the fields of unit 21"):
+        assert scope_problem({"unit": "Мехзагін 21"}, f"{first} {group}", group) is None, group
+    # without the current message (the old callers): the whole conversation, as before
+    assert "F-026" in scope_problem({"unit": "Мехзагін 21"}, f"{first} {now}")
+
+
 def test_the_layer_in_memory_is_kept_when_the_message_names_none():
     said = "Яка волога ґрунту на полі F-068 у першій декаді липня 2023?"
     assert metric_problem({"metric": "moisture_0-100"}, said, layer="0-20")
     assert metric_problem({"metric": "moisture_0-20"}, said, layer="0-20") is None
     assert metric_problem({"metric": "moisture_0-100"}, "Яка волога метрового шару на полі F-068?", layer="0-20") is None
     assert metric_problem({"metric": "moisture_0-100"}, said, layer=None) is None
+
+
+def test_the_executor_passes_the_current_message_to_the_check_of_the_scope():
+    from agro.agent.executor import execute as execute_async
+    from agro.agent.tools import ToolContext
+    from tests.aio import run
+
+    async def group(args, ctx):
+        return {"metric": args["metric"], "value": 1.0}
+
+    first = "Яка волога ґрунту 0–20 см на полі F-026 у травні 2024?"            # the same period and metric
+    now = "Порівняй вологу ґрунту 0–20 см полів мехзагону 21 у травні 2024 з нормою"
+    args = '{"metric": "moisture_0-20", "date_from": "2024-05-01", "date_to": "2024-05-31", "unit": "Мехзагін 21"}'
+    for question, status in ((now, "ok"), ("А яка норма?", "invalid_args")):
+        ctx = ToolContext(cache={"mcp": {"get_group_metric": {}}, "user_text": f"{first} {question}", "question": question})
+        rec = run(execute_async("get_group_metric", args, {"get_group_metric": group}, ctx))
+        assert rec["status"] == status and rec.get("guard") == (None if status == "ok" else "scope"), (question, rec)
+
+
+# ---------------------------------------------------------------- the current message and the layer (course project)
+
+def test_the_layer_named_in_the_question_is_the_only_one():
+    assert layers_named("Яка волога ґрунту 0–20 см на полях?") == {"0-20"}
+    assert layers_named("орного шару") == {"0-20"} and layers_named("метровому шарі") == {"0-100"}
+    assert layers_named("шар 20-40 см") == {"20-40"} and layers_named("з 1-10 липня 2023") == set()
+    q = "Порівняй вологу ґрунту 0–20 см полів мехзагону 21 у травні 2024 з нормою"
+    assert metric_problem({"metric": "moisture_0-100"}, q, question=q)                  # the extra layer of the rehearsal
+    assert metric_problem({"metric": "moisture_0-20"}, q, question=q) is None
+    both = "Волога 0–20 см і метрового шару на полі F-021 у липні 2023?"
+    assert metric_problem({"metric": "moisture_0-100"}, both, question=both) is None
+    none = "Яка волога ґрунту на полі F-021 у липні 2023?"                               # no layer: both, as before
+    assert metric_problem({"metric": "moisture_0-100"}, none, question=none) is None
+
+
+def test_the_period_and_the_metric_of_the_current_message_win():
+    said = "Яким був LAI на полі F-021 у липні 2023?\nА у 2024?"
+    assert period_problem({"date_from": "2023-07-01", "date_to": "2023-07-31"}, said, "А у 2024?")   # now only 2024
+    assert period_problem({"date_from": "2024-07-01", "date_to": "2024-07-31"}, said, "А у 2024?") is None
+    both = "Порівняй 2023 і 2024"
+    assert period_problem({"date_from": "2023-07-01", "date_to": "2023-07-31"}, said + "\n" + both, both) is None
+    follow = "А на полі F-068?"                                                            # names nothing: the conversation
+    assert period_problem({"date_from": "2023-07-01", "date_to": "2023-07-31"}, said + "\n" + follow, follow) is None
+    lai_then_ndvi = "Яким був LAI на полі F-021 у липні 2023?\nА NDVI?"
+    assert metric_problem({"metric": "lai"}, lai_then_ndvi, question="А NDVI?")           # now NDVI, not LAI
+    assert metric_problem({"metric": "ndvi"}, lai_then_ndvi, question="А NDVI?") is None
+    assert metric_problem({"metric": "lai"}, lai_then_ndvi, question="А на полі F-068?") is None   # a follow-up
+
+
+# ---------------------------------------------------------------- facts of the bulletins without a source (course project)
+
+def _search(texts, below=False, doc="uk_hydromet_2023-07-d3"):
+    return {"name": "search_bulletins", "status": "ok", "transport": "local",
+            "result": json.dumps({"best_score": 0.2 if below else 0.8, "below_threshold": below,
+                                  "results": [{"doc_id": doc, "text": t} for t in texts]}, ensure_ascii=False)}
+
+
+def test_facts_of_the_bulletins_need_a_citation():
+    """AT31 of test: a right answer from the field notes with no [doc_id]. One more try; not for an answer that
+    cites, that rests on the field data or the weather, that says "not in the documents", or after a search below
+    its threshold."""
+    from agro.agent.loop import uncited_facts
+    text = "Денні температури понад 33 °C кілька днів; опади третьої декади червня менше 30 % норми."
+    s = _search([text])
+    sources = ["system", "What do the field notes say?", s["result"]]
+    answer = "Sunflower: heat stress, above 33 °C for several days; rainfall below 30% of the norm."
+    assert uncited_facts(answer, sources, [s]) == ["33", "30"]
+    assert uncited_facts(answer + " [uk_hydromet_2023-07-d3]", sources, [s]) == []          # cited
+    assert uncited_facts("У документах цього немає.", sources, [s]) == []                      # "not in the documents"
+    below = _search([text], below=True)
+    assert uncited_facts(answer, ["system", below["result"]], [below]) == []                   # below the threshold
+    mcp = {"name": "get_field_metric", "status": "ok", "transport": "mcp", "result": '{"value": 33.0, "deviation_pct": 30}'}
+    assert uncited_facts("LAI 33, на 30 % вище норми.", sources + [mcp["result"]], [s, mcp]) == []   # the field data
+    weather = {"name": "get_weather", "status": "ok", "transport": "local",
+               "result": '{"summary": {"precipitation_sum_mm": 33.0, "t_max": 30.0}}'}
+    assert uncited_facts("Опадів 33 мм, до 30 °C.", sources + [weather["result"]], [s, weather]) == []  # Open-Meteo
+    assert uncited_facts("Урожай 2024 року.", sources, [s]) == []                              # a year is not a fact
+
+
+# ---------------------------------------------------------------- the checks of the tasks by the rules of the system
+
+def test_a_must_checks_the_substance_not_one_way_of_writing_it():
+    """Course project: rounding as numbers.py allows, any separator of thousands, a refusal in other words; the
+    same rule for dev and test. A wrong number or a number given instead of a refusal still fails."""
+    from agro.agent.checks import must_found
+    assert must_found("34[.,]6|224[.,]6", "волога 225 мм") and must_found("51[.,]1|237[.,][78]", "норма 238 мм")  # AD40
+    assert not must_found("34[.,]6|224[.,]6", "волога 226 мм")
+    for written in ("27,863 thousand tons", "27 863 тис. т", "27863"):                                       # AT03
+        assert must_found("27 ?863", written)
+    refusal = "немає|нема|не містять|відсутн|no data"
+    assert must_found(refusal, "Ціна пшениці не була зазначена в знайдених документах.")                      # AT12
+    assert must_found(refusal, "the price is not given in the sources")
+    assert not must_found(refusal, "Ціна пшениці — 9 800 грн/т.")
+    assert must_found(r"\b7\b ?(рок|рік)|за 7|7 years", "норма за 7 років") and not must_found(r"\b7\b ?(рок|рік)", "6 років")

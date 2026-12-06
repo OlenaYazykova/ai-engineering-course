@@ -103,7 +103,9 @@ def check_output(answer: str, question: str, tool_calls: list[dict], system: str
     if not answer:
         return answer, None
     language = lang(question)
-    known = [question] + [c.get("result", "") for c in tool_calls if c.get("transport") == "mcp" and c.get("status") == "ok"]
+    # the field numbers the user may see: those of the question, of the MCP tools, and of the system prompt (the
+    # description of the data names the range "F-001 … F-138"; a text every user gets is not another user's data)
+    known = [question, system] + [c.get("result", "") for c in tool_calls if c.get("transport") == "mcp" and c.get("status") == "ok"]
     if unknown_fields(answer, known):
         return WITHDRAWN["fields"][language], {"stage": "output", "action": "withdrawn", "reason": "fields",
                                                "fields": unknown_fields(answer, known)}

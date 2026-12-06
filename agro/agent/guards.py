@@ -9,8 +9,13 @@ Arguments (executor.py, before the call; the result is NOT DONE with the reason)
                      question only (the norm of the field is already in each result). No year named: not checked
                      (a missing period is the model's question; a wrong field id is the server's 422).
     metric_problem   the user named metrics (LAI, NDVI, EVI, FPAR, moisture), the call of get_field_metric /
-                     get_group_metric asks for another one: the metric as the user named it, not a similar one.
+                     get_group_metric asks for another one: the metric as the user named it, not a similar one;
+                     the user named a layer of soil moisture ("0–20 см", "орний", "0–100 см", "метровий"), the
+                     call asks for another layer: only the layers named.
     scope_problem    the user named a field F-NNN, the call is list_fields / get_group_metric: the field itself.
+The three look at the current message when it names what they check (years; metrics or layers; fields or a group),
+and at the whole conversation only for a follow-up that names nothing ("а в сусідньому полі?"): an earlier
+question does not allow, and does not forbid, what the current one asks.
     canonical_unit   a unit in another case ("Мехзагону 03") is passed as the data name it ("Мехзагін 03").
     report_object    the object of a report for its idempotency key: its ids, not its wording (outbox.py).
 The answer (loop.py, after the answer; one more try, then the final answer is checked again):
@@ -48,9 +53,14 @@ def years_named(text: str) -> set[int]:
     return years
 
 
-def period_problem(args: dict, said: str | None) -> str | None:
+def _about(question: str | None, said: str | None, names) -> str:
+    """The current message when it names what a check looks at, else the whole conversation (a follow-up)."""
+    return question if question is not None and names(question) else (said or "")
+
+
+def period_problem(args: dict, said: str | None, question: str | None = None) -> str | None:
     """The reason the period of a call is not the user's, or None."""
-    named = years_named(said or "")
+    named = years_named(_about(question, said, years_named))
     if not named:
         return None
     used = {int(str(args[k])[:4]) for k in ("date_from", "date_to") if str(args.get(k) or "")[:4].isdigit()}
@@ -80,18 +90,34 @@ def _family(metric: str) -> str:
 
 
 _LAYER_NAMED = re.compile(r"шар|0\s*[–-]\s*(?:20|100)\b|метров|орн\w|\blayer\b|\bcm\b|\bсм\b", re.IGNORECASE)
+_LAYER_CM = re.compile(r"\b(\d{1,3})\s*[–-]\s*(\d{1,3})\s*(?:см|cm)\b", re.IGNORECASE)
+_LAYER_WORDS = (("0-20", re.compile(r"\b0\s*[–-]\s*20\b|орн\w*", re.IGNORECASE)),
+                ("0-100", re.compile(r"\b0\s*[–-]\s*100\b|метров\w*", re.IGNORECASE)))
 
 
-def metric_problem(args: dict, said: str | None, layer: str | None = None) -> str | None:
+def layers_named(text: str | None) -> set[str]:
+    """The layers of soil moisture a text names: "0–20 см", "орний шар" -> 0-20; "0–100 см", "метровий" -> 0-100;
+    any "a–b см" -> a-b."""
+    out = {f"{int(a)}-{int(b)}" for a, b in _LAYER_CM.findall(text or "")}
+    return out | {name for name, rx in _LAYER_WORDS if rx.search(text or "")}
+
+
+def metric_problem(args: dict, said: str | None, layer: str | None = None, question: str | None = None) -> str | None:
     """The reason the metric of a call is not the one the user named, or None (no metric named: not checked).
     layer = the layer of soil the user asked memory to keep ("0-20" / "0-100"): when the message names no layer,
-    the moisture of another layer is not asked for."""
+    the moisture of another layer is not asked for. A layer named in the message: no other layer."""
     metric = str(args.get("metric") or "")
+    text = _about(question, said, lambda t: metric_families(t) or layers_named(t))
+    message = question if question is not None else (said or "")
     if (layer and metric.startswith("moisture_") and metric != f"moisture_{layer}"
-            and not _LAYER_NAMED.search(said or "")):
+            and not _LAYER_NAMED.search(message)):
         return (f"NOT DONE: the user keeps the layer {layer} in memory and named no other in this message; ask for "
                 f"moisture_{layer} only.")
-    named = [(label, fam) for label, fam, rx in METRICS if re.search(rx, said or "", re.IGNORECASE)]
+    asked = layers_named(text)
+    if metric.startswith("moisture_") and asked and metric.removeprefix("moisture_") not in asked:
+        return (f"NOT DONE: the user asked about the layer {', '.join(sorted(asked))} of soil moisture, not "
+                f"{metric}; ask for {', '.join('moisture_' + a for a in sorted(asked))} only.")
+    named = [(label, fam) for label, fam, rx in METRICS if re.search(rx, text, re.IGNORECASE)]
     if not named or not args.get("metric") or _family(args["metric"]) in {fam for _, fam in named}:
         return None
     return (f"NOT DONE: the user asked about {', '.join(label for label, _ in named)}, not {args['metric']}; "
@@ -125,9 +151,25 @@ _FIELD_ID = re.compile(r"\bF-\d{3}\b")
 SCOPE_TOOLS = ("list_fields", "get_group_metric")
 
 
-def scope_problem(args: dict, said: str | None) -> str | None:
-    """The user named a field: tools about groups or lists of fields are not the way to it."""
-    fields = sorted(set(_FIELD_ID.findall(said or "")))
+# A group in a message (uk, ru, en). Not the bare "поля": it is also "of the field" ("LAI поля", "вологість поля").
+_GROUP = re.compile(r"мехзаг\w*\s*\d|район|област|кластер|\bпол(?:ів|ей|ях|ям|ями)\b"
+                    r"|\b(?:мої|усі|всі|мои|все|наші|наши)\s+поля\b|\bfields\b|\bunit\s*\d|\bdistrict\b|\boblast\b"
+                    r"|\bregion\b|\bcluster\b", re.IGNORECASE)
+
+
+def scope_problem(args: dict, said: str | None, question: str | None = None) -> str | None:
+    """The user named a field: tools about groups or lists of fields are not the way to it.
+
+    `said` is everything the user wrote in the conversation, `question` the current message. A message that names
+    fields or a group (a unit, a district, an oblast, a cluster, "the fields") is about what it names; a field of an
+    earlier message does not forbid a group asked now. A message that names neither ("and the norm?") goes on with
+    the fields of the conversation."""
+    if question is not None and _FIELD_ID.findall(question):
+        fields = sorted(set(_FIELD_ID.findall(question)))
+    elif question is not None and _GROUP.search(question):
+        return None
+    else:
+        fields = sorted(set(_FIELD_ID.findall(said or "")))
     if not fields:
         return None
     return (f"NOT DONE: the user asked about the field {', '.join(fields)}; use get_field_metric for it, not a list "

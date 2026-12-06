@@ -99,6 +99,87 @@ def sources_of(trace: dict) -> list[dict]:
     for d in cited_doc_ids(trace.get("answer", "")):
         if d not in {s["doc_id"] for s in out}:
             out.append(known.get(d, {"doc_id": d}))
+    return out + data_sources_of(trace) + weather_sources_of(trace)
+
+
+DATA_TOOLS = ("get_field_metric", "get_group_metric")
+METRIC_NAMES = {"lai": "LAI", "fpar": "FPAR", "ndvi": "NDVI"}
+
+
+def data_sources_of(trace: dict) -> list[dict]:
+    """The field data the answer rests on (kind "data"): every call of a data tool of the MCP server that returned a
+    value, from its result (the product, the field or the group, the metric, the period). Built here, from the trace;
+    the agent and its answer are not changed. One entry per call with different arguments."""
+    out, seen = [], set()
+    for c in trace.get("tool_calls", []):
+        if c["status"] != "ok" or c["name"] not in DATA_TOOLS:
+            continue
+        try:
+            r = json.loads(c["result"])
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if not isinstance(r, dict) or "metric" not in r:
+            continue
+        key = (c["name"], r.get("field_id"), json.dumps(r.get("group"), sort_keys=True), r["metric"],
+               r.get("date_from"), r.get("date_to"))
+        if key in seen:
+            continue
+        seen.add(key)
+        metric = r["metric"]
+        name = METRIC_NAMES.get(metric) or ("волога " if metric.startswith("moisture") else "температура ґрунту ") + \
+            metric.split("_")[-1] + " см"
+        who = r.get("field_id") or ", ".join(v for v in (r.get("group") or {}).values()) or "група полів"
+        out.append({"doc_id": f"mcp:{c['name']}", "kind": "data", "title": f"Дані полів: {name}, {who}",
+                    "period": f"{r.get('date_from')} … {r.get('date_to')}", "source": r.get("source"),
+                    "field_id": r.get("field_id"), "group": r.get("group") or None, "metric": metric})
+    return out
+
+
+WEATHER_TOOLS = {"get_weather": "Погода", "get_forecast": "Прогноз погоди"}
+WEATHER_DAY_KEYS = ("date", "precipitation_mm", "precipitation_probability", "t_mean", "t_min", "t_max")
+
+
+def weather_sources_of(trace: dict) -> list[dict]:
+    """The weather the answer rests on (kind "weather"): every call of get_weather / get_forecast that returned days,
+    with the place (the nearest result of geocode_place, else the point), the days (precipitation, temperature; the
+    probability of precipitation for a forecast) and their totals. Built here, from the trace, like the field data:
+    the agent is not changed. One entry per call with different arguments."""
+    places = []
+    for c in trace.get("tool_calls", []):
+        if c["status"] == "ok" and c["name"] == "geocode_place":
+            try:
+                places += json.loads(c["result"]).get("places", [])
+            except (json.JSONDecodeError, TypeError, AttributeError):
+                pass
+    out, seen = [], set()
+    for c in trace.get("tool_calls", []):
+        if c["status"] != "ok" or c["name"] not in WEATHER_TOOLS:
+            continue
+        try:
+            r = json.loads(c["result"])
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if not isinstance(r, dict) or not r.get("days") or r.get("latitude") is None:
+            continue
+        lat, lon = float(r["latitude"]), float(r["longitude"])
+        days = [{k: d.get(k) for k in WEATHER_DAY_KEYS if d.get(k) is not None} for d in r["days"]]
+        key = (c["name"], round(lat, 3), round(lon, 3), days[0].get("date"), days[-1].get("date"))
+        if key in seen:
+            continue
+        seen.add(key)
+        near = min(places, key=lambda p: (p["latitude"] - lat) ** 2 + (p["longitude"] - lon) ** 2, default=None)
+        place = near["name"] if near and abs(near["latitude"] - lat) < 0.05 and abs(near["longitude"] - lon) < 0.05 \
+            else f"точка {lat:.2f}, {lon:.2f}"
+        rain = [d["precipitation_mm"] for d in days if d.get("precipitation_mm") is not None]
+        summary = {"precipitation_sum_mm": round(sum(rain), 1) if rain else None,
+                   **{k: (r.get("summary") or {}).get(k) for k in ("t_mean", "t_min", "t_max") if (r.get("summary") or {}).get(k) is not None}}
+        if "t_min" not in summary:
+            lows, highs = [d["t_min"] for d in days if "t_min" in d], [d["t_max"] for d in days if "t_max" in d]
+            summary |= ({"t_min": min(lows)} if lows else {}) | ({"t_max": max(highs)} if highs else {})
+        out.append({"doc_id": f"tool:{c['name']}", "kind": "weather", "title": f"{WEATHER_TOOLS[c['name']]}: {place}",
+                    "period": f"{days[0].get('date')} … {days[-1].get('date')}", "source": r.get("source"),
+                    "place": place, "latitude": lat, "longitude": lon, "forecast": c["name"] == "get_forecast",
+                    "days": days, "summary": summary})
     return out
 
 
@@ -110,9 +191,28 @@ def pending_of(trace: dict, approvals: dict) -> dict | None:
     return None
 
 
+DENIED_KEYS = ("field_id", "unit", "district", "region")
+
+
+def denied_of(trace: dict) -> list[dict]:
+    """The calls refused by the rights of the key (403 of the MCP server): what they asked for, so that the client
+    shows the refusal also for an answer from the cache (the tool calls are kept in the cache)."""
+    out = []
+    for c in trace.get("tool_calls", []):
+        if c.get("status") == "denied":
+            try:
+                args = json.loads(c.get("args") or "{}")
+            except (json.JSONDecodeError, TypeError):
+                args = {}
+            item = {k: str(args[k]) for k in DENIED_KEYS if isinstance(args, dict) and args.get(k)}
+            if item not in out:
+                out.append(item)
+    return out
+
+
 def response_of(trace: dict, *, trace_id: str, model: str, session_id: str | None, cached: bool,
                 pending: dict | None = None) -> dict:
-    return {"answer": trace["answer"], "sources": sources_of(trace), "stop": trace["stop"],
+    return {"answer": trace["answer"], "sources": sources_of(trace), "stop": trace["stop"], "denied": denied_of(trace),
             "partial": bool(trace.get("partial")), "withdrawn": bool(trace.get("checks", {}).get("withdrawn")),
             "cached": cached, "pending_action": pending, "session_id": session_id, "trace_id": trace_id,
             "model": model, "fallback": bool(trace.get("fallback")), "seconds": trace.get("seconds", 0.0),

@@ -43,6 +43,7 @@ class ApiSettings:
     batch_max: int = 10
     question_max_chars: int = 2000
     search_slots: int = 1
+    monitor_users: tuple[str, ...] = ("director",)     # the tab of the monitoring: the masked questions of every user
     fallback_model: str = "mistral_small"       # config.toml [models.*]; "" = no fallback, an honest 503
     breaker_failures: int = 3                   # retriable errors of the primary model ...
     breaker_window: int = 60                    # ... in this many seconds open the circuit ...
@@ -76,6 +77,7 @@ def load() -> ApiSettings:
     cfg = from_toml()
     users = json.loads((AGENT_DATA / "users.json").read_text(encoding="utf-8"))
     s = ApiSettings(**{k: v for k, v in cfg.items() if k in ApiSettings.__dataclass_fields__})
+    s.monitor_users = tuple(s.monitor_users)
     s.keys = parse_keys(os.getenv("API_KEYS", ""), users)
     s.rate_per_minute = int(os.getenv("API_RATE_PER_MINUTE", s.rate_per_minute))
     s.budget_usd_per_day = float(os.getenv("API_BUDGET_USD_PER_DAY", s.budget_usd_per_day))

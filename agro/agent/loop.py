@@ -24,8 +24,10 @@ try with the problems listed, and an answer that still has them is withdrawn: a 
 no answer. An answer in another language than the question (an English question, a Ukrainian
 bulletin, a Ukrainian answer) gets the same one more try, but is not withdrawn for that; so does an answer that
 left out the hedge its source gives a number with ("на окремих площах", guards.lost_qualifiers), one that calls the
-total water of the field data productive moisture (guards.total_water_missing) and one that does not ask for the
-recipient after needs_input (guards.recipient_not_asked). One more try per answer, whatever checks fired; for
+total water of the field data productive moisture (guards.total_water_missing), one that does not ask for the
+recipient after needs_input (guards.recipient_not_asked) and one that gives facts of the bulletins with no citation
+at all (uncited_facts: a search above its threshold, numbers of its fragments that no other tool gave, no [doc_id];
+course project, AT31: a right answer about field notes without its source). One more try per answer, whatever checks fired; for
 these soft problems only within the limits of the task (else the answer stays, with the line of the limit). The
 final answer is checked again, whatever the one more try changed: a number of the soil water called productive
 moisture withdraws it (guards.productive_mislabel); a sentence it must have and code can write (no productive
@@ -61,7 +63,7 @@ from .executor import execute
 from .guards import (ASK_RECIPIENT_HINT, ASK_RECIPIENT_LINE, TOTAL_WATER_HINT, TOTAL_WATER_LINE, facts_in,
                      lost_qualifiers, productive_mislabel, recipient_not_asked, total_water_missing)
 from .llm import LLMError, Reply, assistant_message
-from .numbers import unverified_numbers
+from .numbers import numbers_found_only_in, unverified_numbers
 from .overlay import CONFLICT_SAID, conflict_line
 
 LIMIT_KEYS = ("max_steps", "max_tool_calls", "max_tokens", "max_usd", "max_seconds", "max_repeats")
@@ -139,6 +141,25 @@ def found_texts(tool_calls: list[dict]) -> list[str]:
     return out
 
 
+def uncited_facts(answer: str, sources: list[str], tool_calls: list[dict]) -> list[str]:
+    """Numbers of the found fragments of the bulletins in an answer that cites no document: the facts of a search
+    above its threshold need their [doc_id]. Not for an answer that cites a document, for numbers that the question,
+    the system prompt or another tool (MCP, Open-Meteo) also gave, nor when every search was below its threshold
+    (then the answer is "not in the documents")."""
+    if cited_doc_ids(answer):
+        return []
+    texts = []
+    for c in tool_calls:
+        if c["name"] == "search_bulletins" and c["status"] == "ok":
+            data = json.loads(c["result"])
+            if data.get("results") and not data.get("below_threshold"):
+                texts += [r["text"] for r in data["results"]]
+    if not texts:
+        return []
+    found = {c["result"] for c in tool_calls if c["name"] == "search_bulletins" and c["status"] == "ok"}
+    return numbers_found_only_in(answer, texts, [s for s in sources if s not in found])
+
+
 def answer_problems(answer: str, sources: list[str], tool_calls: list[dict], question: str = "") -> dict:
     found, texts = found_doc_ids(tool_calls), found_texts(tool_calls)
     wrong_cells = []
@@ -152,10 +173,11 @@ def answer_problems(answer: str, sources: list[str], tool_calls: list[dict], que
             "wrong_language": wrong_language(answer, question),
             "lost_qualifiers": lost_qualifiers(answer, texts),
             "total_water_missing": total_water_missing(question, answer, tool_calls),
-            "recipient_not_asked": recipient_not_asked(answer, tool_calls)}
+            "recipient_not_asked": recipient_not_asked(answer, tool_calls),
+            "uncited_facts": uncited_facts(answer, sources, tool_calls)}
 
 
-SOFT = ("wrong_language", "lost_qualifiers", "total_water_missing", "recipient_not_asked")
+SOFT = ("wrong_language", "lost_qualifiers", "total_water_missing", "recipient_not_asked", "uncited_facts")
 
 
 def has_soft_problems(p: dict) -> bool:
@@ -364,6 +386,8 @@ async def run_turn(llm, question: str, *, system: str, history: list[dict], spec
                 + "; ".join(first["lost_qualifiers"]) + " — перенеси уточнення у відповідь",
                 (first["total_water_missing"] or first["productive_mislabel"]) and TOTAL_WATER_HINT[lang],
                 first["recipient_not_asked"] and ASK_RECIPIENT_HINT[lang],
+                first.get("uncited_facts") and "факти з документів без посилання на джерело: "
+                + ", ".join(first["uncited_facts"]) + " — після кожного твердження з документа постав його [doc_id]",
                 first["wrong_language"] and "відповідь не мовою питання: відповідай "
                 + ("англійською" if text_language(question) == "en" else "українською")) if x)
             note = {"role": "user", "content": RETRY_NOTE.format(problems=problems)}

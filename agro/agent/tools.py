@@ -113,7 +113,7 @@ async def invoke(fn, args, ctx):
     return await asyncio.to_thread(fn, args, ctx)
 
 
-REQUEST_KEYS = ("user_text", "session_calls", "sources")    # what one request writes into ctx.cache
+REQUEST_KEYS = ("user_text", "question", "session_calls", "sources")    # what one request writes into ctx.cache
 
 
 @dataclass
@@ -122,7 +122,7 @@ class ToolContext:
     settings: dict = field(default_factory=dict)
     outbox: Outbox | None = None
     memory: MemoryStore | None = None
-    cache: dict = field(default_factory=dict)       # this request: user_text, session_calls, sources; the MCP schemas
+    cache: dict = field(default_factory=dict)       # this request: user_text, question, session_calls, sources; the MCP schemas
     shared: dict = field(default_factory=dict)      # the retriever and other heavy objects, created once
     http: httpx.AsyncClient | None = None           # one client of the process (Open-Meteo)
     search_queue: SearchQueue = field(default_factory=SearchQueue)

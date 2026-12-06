@@ -1,0 +1,6 @@
+# The contours of the map of the interface (course project): only for `make map-fields`, which builds
+# data/map/*.geojson from open data downloaded by hand (agro/map/build_fields.py). The service, the agent and the
+# tests do not need it: the page reads the GeoJSON files that are in git.
+#   pip install --no-cache-dir -r requirements-map.txt
+geopandas>=1.0
+pyogrio>=0.9

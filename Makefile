@@ -3,8 +3,8 @@ PY ?= python
 # Every stage of the course project has its own prefix: extract- (homework 1), rag- (homework 2), agent- (homework 3),
 # api- (homework 4). `make run` starts the service (homework 4) without Docker; `docker compose up --build` with it.
 
-.PHONY: install test fetch run api-smoke alert-demo failover-demo api-bench api-bench-compare docker-smoke rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals fallback-evals security-evals guard-check agent-rescore agent-ci agent-langfuse agent-multi agent-multi-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-rerank-probe rag-lint-testset rag-ocr-compare \
-        rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-search evals-run evals-baseline evals-gate evals report-charts report-charts-hw3 \
+.PHONY: install test fetch run api-smoke alert-demo failover-demo api-bench api-bench-compare docker-smoke rag-run agent-db mcp-server agent-ask agent-chat agent-lint agent-evals fallback-evals security-evals guard-check agent-rescore agent-ci agent-langfuse agent-multi agent-multi-evals rag-ingest rag-chunk rag-index rag-retrieval-eval rag-rerank-probe rag-lint-testset rag-ocr-compare map-fields \
+        rag-ask rag-threshold rag-answer-eval evals-label-dump evals-label-load evals-calibrate evals-search evals-run evals-baseline evals-gate evals report-charts report-charts-hw3 report-charts-course \
         extract-run extract-run-all extract-metrics extract-smoke extract-regress extract-revalidate \
         extract-before-checks extract-check-golden extract-texts
 
@@ -58,7 +58,7 @@ $(AGENT_DB): data/agent/fields.parquet data/agent/fields_daily.parquet data/agen
 	$(PY) main.py agent db
 
 mcp-server: agent-db    ## the MCP server alone over stdio (the agent starts it itself): make mcp-server AGENT_USER=analyst
-	AGRO_USER=$(or $(AGENT_USER),analyst) AGRO_MCP_TOOLS=$(or $(MCP_TOOLS),v2) $(PY) -m agro.mcp_server.server
+	AGRO_USER=$(or $(AGENT_USER),analyst) AGRO_MCP_TOOLS=$(or $(MCP_TOOLS),v3) $(PY) -m agro.mcp_server.server
 
 agent-ask: agent-db     ## one question to the agent: make agent-ask Q="..." [AGENT_USER=analyst] [FAULTS=503:search_bulletins]
 	$(PY) main.py agent ask "$(Q)" --user $(or $(AGENT_USER),analyst)
@@ -101,6 +101,9 @@ agent-multi-evals: agent-db   ## tasks docs_only, data_only, routing x3 through 
 
 rag-ingest:             ## data/raw/ -> cleaned documents in data/corpus/ + manifest (cached, OCR where set)
 	$(PY) main.py rag ingest
+
+map-fields:              ## the contours of the map of the interface from open data downloaded by hand (requirements-map.txt): make map-fields NASA=<ZIPs of NASA Harvest> ADMIN=<ua_admin> -> data/map/
+	$(PY) -m agro.map.build_fields --fields data/agent/fields.parquet --zips $(NASA) --admin $(ADMIN)
 
 rag-ocr-compare:        ## vision OCR transcripts (data/ocr/) vs EasyOCR on the same pages -> results/rag/ocr_compare.md
 	$(PY) main.py rag ocr-compare
@@ -155,6 +158,9 @@ report-charts:          ## the charts of reports/hw2.md from the result files in
 
 report-charts-hw3:      ## the charts of reports/hw3.md and README.md (homework 3) from the result files in git -> reports/hw3/*.png
 	$(PY) reports/charts_hw3.py
+
+report-charts-course:   ## the charts of REPORT.md (the course project) from the result files in git -> reports/course/*.png
+	$(PY) reports/charts_course.py
 
 evals:                  ## what CI runs, from the chunks in git: index (e5) + every question of dev and test + gate
 	$(PY) main.py rag index --models e5

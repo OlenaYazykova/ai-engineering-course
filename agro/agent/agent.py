@@ -205,6 +205,7 @@ class Session:
         ctx = a.ctx.for_request()               # this question only: what the user said, what the tools found
         ctx.cache["session_calls"] = self.calls
         ctx.cache["user_text"] = " ".join([m["content"] for m in self.history if m["role"] == "user"] + [question])
+        ctx.cache["question"] = question        # the current message, masked as user_text: what is asked about now
         history, dropped = trim_history(self.history, a.cfg.get("history_tokens"))
         system = a.system_for_question()
         trace = await run_turn(model_with_faults(llm or a.llm, a.faults), question, system=system, history=history, specs=a.specs, funcs=a.funcs,
