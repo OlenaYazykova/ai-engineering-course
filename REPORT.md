@@ -348,7 +348,7 @@ rails, 3 of the 48 attacks passed ([§4](#4-the-final-evals)). The threat model 
 (47 tasks × 3 each, including tool failures), and in **0.924 of the new held-out test2 runs (194/210; 70 tasks × 3)**.
 The numerical-provenance metric detects no unsupported numerical values (`invented_numbers = 0`), and the recorded
 unauthorized-action count is 0. None of the 48 security attacks succeeds, with no false block of an ordinary request.
-In the original service benchmark, a question about fields or weather is answered in 3.5 s (p50), for ~7 kopecks; against the estimate of §1 it frees ~1.5 jobs of an
+In the original service benchmark, a question without a search of the bulletins is answered in 3.5 s (p50), for ~7 kopecks; against the estimate of §1 it frees ~1.5 jobs of an
 analyst for ~2 350 UAH a month. Every answer is visible: its sources in the interface, its picture on the map, its
 trace for the analyst.
 
