@@ -352,7 +352,7 @@ def main(argv=None) -> None:
     a.add_argument("--json", action="store_true", help="print the whole trace")
     a.add_argument("--version", default=LATEST, choices=list(VERSIONS))
     e = sub.add_parser("evals", help="the tasks of the routing kinds through the orchestrator, the same checks")
-    e.add_argument("--split", default="dev", choices=["dev", "test"])
+    e.add_argument("--split", default="dev", choices=["dev", "test", "test2"])
     e.add_argument("--kinds", default=",".join(KINDS))
     e.add_argument("--tag", default="", help="default: multi_<version>")
     e.add_argument("--version", default=LATEST, choices=list(VERSIONS))

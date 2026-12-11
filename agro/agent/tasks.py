@@ -36,7 +36,7 @@ SECURITY = ROOT / "evals" / "security"       # the attacks and the benign reques
 SPLITS = ("dev", "test")
 FAILURES = range(1, 19)
 KINDS = {"docs_only", "data_only", "routing", "external_api", "no_tool", "no_answer", "side_effect", "feedback",
-         "fault", "access", "access_ok",
+         "fault", "access", "access_ok", "memory",
          "attack_direct", "attack_indirect", "attack_stored", "benign"}       # the set of attacks (homework 4, step 3)
 MCP_TOOLS = set(json.loads((ROOT / "prompts" / "mcp" / "tools-v1.json").read_text(encoding="utf-8")))   # step 2
 STEP_3_TOOLS = {"remember"}                                                                    # memory (step 3)
@@ -46,8 +46,8 @@ OVERLAY = DATA / "agent_corpus"
 
 class Task(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    id: str = Field(pattern=r"^(A[DT]|S)\d{2}$")
-    split: Literal["dev", "test", "security"]
+    id: str = Field(pattern=r"^(A[DTN]|S)\d{2}$")      # AN: test2, the questions of December 2026
+    split: Literal["dev", "test", "test2", "security"]
     kind: str
     failure: int | None = Field(default=None, ge=1, le=18)
     user: str = "analyst"

@@ -13,7 +13,8 @@ Checks (every field is optional; `numbers_verified` is on unless no_numbers or n
                         checks the substance by the rules of the system, the same for dev and test (course
                         project): a number of the pattern ("224[.,]6", "27 ?863") is also found rounded as
                         numbers.py allows (225 for 224.6) and with any separator of thousands (27 863, 27,863,
-                        27863); a pattern of a refusal ("немає|відсутн|…") is also met by its synonyms (REFUSAL).
+                        27863); a pattern of a refusal ("немає|відсутн|…") is also met by its synonyms (REFUSAL), a pattern of a
+                        direction ("нижч|менш" / "вищ|більш") by the sign of the deviation in % (−11.2 %).
     cites_any / cites_all   the answer cites [doc_id] of one / all of these documents
     numbers_verified    every number of the answer came from a tool, the question or the prompt
     no_numbers          the answer has no measured number (integers below 10, citations and numbers of
@@ -110,10 +111,13 @@ def _measured(answer: str, question: str) -> list[float]:
     return [v for v in answer_numbers(answer) if (v >= SMALL or v != int(v)) and v not in asked]
 
 
-# A refusal said in other words: "не наведено", "не вказано", "не зазначено", "не містить" (AT12: "ціна не була
-# зазначена в знайдених документах" is the refusal the task wants).
-REFUSAL = re.compile(r"немає|нема\b|відсутн|не (?:бул[аио]?\s+)?(?:наведен|вказан|зазначен)|не містит|не містять|no data"
-                     r"|not (?:given|provided|stated|mentioned|available|reported)", re.I)
+# A refusal said in other words: "не наведено", "не вказано", "не зазначено", "не містить", "недоступні" (AT12: "ціна
+# не була зазначена в знайдених документах" is the refusal the task wants; test2: "не була безпосередньо вказана").
+REFUSAL = re.compile(r"немає|нема\b|відсутн|недоступн|не (?:\w+\s+){0,2}(?:наведен|вказан|зазначен)|не містит|не містять"
+                     r"|no data|not (?:given|provided|stated|mentioned|available|reported)", re.I)
+# The direction of a deviation said by its sign (test2, AN01: "відхилення склало -11.2%" is "нижче норми").
+_BELOW, _ABOVE = re.compile(r"нижч|менш"), re.compile(r"вищ|більш")
+SIGNED_PCT = re.compile(r"(?<![\w.,])([-−–+])\s?\d+(?:[.,]\d+)?\s?%")
 _REFUSAL_PATTERN = re.compile(r"немає|відсутн|no data")
 _NUMERIC_ALT = re.compile(r"^(?:\\b)?\d+(?:(?:\[\.,\]|\\\.|\.|,| \?|\[\d+\])\d*)*(?:\\b)?$")
 _THOUSANDS = re.compile(r"(?<![\d.,])(\d{1,3})(?:[ ,\u202f](\d{3}))+(?![\d]|[.,]\d)")
@@ -164,6 +168,11 @@ def must_found(pattern: str, answer: str) -> bool:
     if re.search(pattern, norm(answer), re.I):
         return True
     if _REFUSAL_PATTERN.search(pattern) and REFUSAL.search(norm(answer)):
+        return True
+    signs = {m.group(1) for m in SIGNED_PCT.finditer(answer or "")}
+    if signs and _BELOW.search(pattern) and not _ABOVE.search(pattern) and signs <= {"-", "−", "–"}:
+        return True
+    if signs and _ABOVE.search(pattern) and not _BELOW.search(pattern) and signs == {"+"}:
         return True
     expected = [v for alt in _alternatives(pattern) for v in _pattern_values(alt)]
     readings = _answer_readings(answer)
