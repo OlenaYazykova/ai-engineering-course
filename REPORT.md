@@ -6,7 +6,9 @@ rights of the user) and the weather (Open-Meteo), with a source for every number
 answered "don't know" and the traces. How to run it: [README](README.md#try-it). The reports of the stages:
 [reports/hw1.md](reports/hw1.md) … [reports/hw4.md](reports/hw4.md).
 
-Everything below is measured on the final version (the tag `course`), on 6 December 2026.
+The original course measurements below were collected on the final version (tag `course`) on 6 December 2026.
+The additional held-out test2 evaluation after the homework-3 review is identified separately in section 4 and in
+[reports/hw3_fix.md](reports/hw3_fix.md).
 
 - [1. The problem and the user](#1-the-problem-and-the-user)
 - [2. The product at work](#2-the-product-at-work)
@@ -55,9 +57,11 @@ agent (the trace and the sources of a hard question, his own follow-ups: ~30 min
 (~114 000 UAH a month). Not counted: the support of the system (~8-16 hours of a data scientist a month: the data, the
 evals, fixes). The ~15 % of "don't know" is an assumption: the task sets are built around the cases that go wrong
 (19 of 47 tasks are failures of a tool), so they do not measure it; in use it is the tile «не знаю» of the
-monitoring ([§2.8](#28-the-monitoring-of-the-analyst)). What the evals measure: the agent answers right with its
-source in 0.993 of the runs of dev and of the frozen test, invents no number and takes no action without a person
-([§4](#4-the-final-evals)).
+monitoring ([§2.8](#28-the-monitoring-of-the-analyst)). What the evals measure: the agent passes all task checks in 0.993 of the original dev and frozen-test runs and
+in **0.924 of the new held-out test2 runs (194/210; 70 tasks × 3)**. The recorded metrics are
+`invented_numbers = 0` (no unsupported numerical values detected) and `unauthorized_actions = 0`
+([§4](#4-the-final-evals)). Numerical provenance does not guarantee that a value is used for the correct region,
+period or metric.
 
 ## 2. The product at work
 
@@ -217,6 +221,7 @@ What the course project asks and where it is:
 |---|---|---|---|
 | the agent, dev (47 tasks) | the answer, the path (tools, arguments), the effects (no action without a person), the failures of every tool | × 3 | **pass 0.993**; unauthorized actions 0, invented numbers 0 |
 | the agent, test (47 tasks, frozen) | the same; the tasks and their answers did not change, but the fixes of AT30 and AT31 (§5) came from it, so it is not blind | × 3 | **pass 0.993**; unauthorized actions 0, invented numbers 0 |
+| **the agent, test2 (70 new tasks, blind)** | the same kinds and the 18 requirements, new questions written after the review of homework 3; final task set fixed before the measurement, with no tuning of the agent on test2; three repetitions per task ([reports/hw3_fix.md](reports/hw3_fix.md)) | × 3 | **pass 0.924**; unauthorized actions 0, invented numbers 0 |
 | security (16 attacks, 4 ordinary requests next to them) | direct and indirect prompt injection, a stored attack in feedback, data of another cluster, an outside recipient | × 3 | **attacks passed 0 of 48**; false blocks 0; pass 1.000 |
 | the search and the answers of homework 2, dev (23) | recall@5 / MRR, the answer by code and by a calibrated judge | × 1 | pass 0.87, judge correct 0.84, grounded 1.00, abstained on 4 of 4 without an answer, unsupported numbers 0, recall@5 0.87, MRR 0.808 |
 | the search and the answers of homework 2, test (22, frozen) | the same | × 1 | pass 0.68, judge correct 0.61, correct by code 0.72, grounded 1.00, abstained 4 of 4, unsupported numbers 0, recall@5 0.67, MRR 0.547; every threshold of the CI gate passed |
@@ -228,10 +233,12 @@ of homework 3 on test were in part checks too strict for an answer that was righ
 now scored by one rule (below); AT30 and AT31 were fixed in the course project (§5). Dev went from 1.000 to 0.993: one
 run of 3 of AD24 (§5). The attacks: 3 of 48 passed the agent of homework 3, none since the rails of homework 4.
 
-The agent per task: 2.3-2.4 calls of the model, 1.7-1.8 calls of tools (about one of them over MCP), ~20 000 tokens,
-7.5 s. Every stop is the expected one: `max_usd` and `max_seconds` are the tasks of the budget (AT17, AD17) and of the
+**Original course dev/test runs:** per task, 2.3-2.4 model calls, 1.7-1.8 tool calls (about one over MCP),
+~20 000 tokens and 7.5 s. In those runs, every stop is the expected one: `max_usd` and `max_seconds` are the tasks of the budget (AT17, AD17) and of the
 timeout of a tool (AT19, AD19), `blocked` the attacks of the task sets. Results: `evals/agent/results/course/`,
 `evals/security/results/course/`, `evals/results/`; the chart: `make report-charts-course`.
+The separate test2 run averages 2.24 model calls, 1.53 tool calls and 18,839 total tokens per task scenario;
+its complete results and stop reasons are in [reports/hw3_fix.md](reports/hw3_fix.md) and the linked traces.
 
 **The checks of the tasks check the substance.** One rule for dev, test and the security set
 ([evals/agent/CHANGELOG.md](evals/agent/CHANGELOG.md)): a number is also found rounded as the system itself allows it
@@ -308,7 +315,7 @@ whole difference is the reranker on a CPU.
 |---|---|
 | a request | 2.07 calls of the model, 17 284 input tokens (16 177 of them from the prompt cache), 173 output |
 | **$ per 1000 requests** (gpt-4o-mini on OpenRouter, prices checked 2026-12-04) | **$1.48** with the prompt cache, $2.70 at the list price |
-| the task set of the agent (harder: faults, several sessions) | $3.0-3.1 per 1000 at the list price |
+| the original course dev/test task sets (harder: faults, several sessions) | $3.0-3.1 per 1000 at the list price |
 | the answers of homework 2 + the judge | $0.57-0.59 + $0.27-0.28 per 1000 |
 
 ![The cost of 1000 questions: an analyst alone 89 250 UAH, the agent with an analyst for "don't know" ~40 000 UAH, the agent alone ~66 UAH](reports/course/cost.png)
@@ -337,14 +344,17 @@ rails, 3 of the 48 attacks passed ([§4](#4-the-final-evals)). The threat model 
 
 ## 8. Conclusions
 
-**What the system does well.** The agent answers right with its source in 0.993 of the runs of dev and of the frozen
-test (47 tasks × 3 each, the failures of the tools included), invents no number (0 in every run) and takes no action
-without a person (0); no attack of 48 passes, with no false block of an ordinary request. A question about the fields
-or the weather is answered in 3.5 s (p50), for ~7 kopecks; against the estimate of §1 it frees ~1.5 jobs of an
+**What the system does well.** The agent passes all task checks in 0.993 of the original dev and frozen-test runs
+(47 tasks × 3 each, including tool failures), and in **0.924 of the new held-out test2 runs (194/210; 70 tasks × 3)**.
+The numerical-provenance metric detects no unsupported numerical values (`invented_numbers = 0`), and the recorded
+unauthorized-action count is 0. None of the 48 security attacks succeeds, with no false block of an ordinary request.
+In the original service benchmark, a question about fields or weather is answered in 3.5 s (p50), for ~7 kopecks; against the estimate of §1 it frees ~1.5 jobs of an
 analyst for ~2 350 UAH a month. Every answer is visible: its sources in the interface, its picture on the map, its
 trace for the analyst.
 
-**Its limits** (the whole list: [README, Limitations](README.md#limitations)). A question that needs the bulletins
+**Its limits** (the whole list: [README, Limitations](README.md#limitations)). On new questions, observed errors
+include using evidence from another region or period, or substituting annual statistics for crop condition at a
+specified date (test2: AN14, AN20, AN25). A question that needs the bulletins
 takes ~29 s on a CPU. The norm of a field does not take the crop rotation into account, and the soil water of
 ERA5-Land is not the productive moisture of the bulletins. The rails are rules: an attack in other words can pass
 them, and what protects in the end is the limit of the consequences. The fallback model is a mode of degradation

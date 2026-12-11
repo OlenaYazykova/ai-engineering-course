@@ -148,9 +148,14 @@ flowchart TB
 
 The layers and the failover in detail: [stage 4, architecture and failover](#architecture-and-failover-step-5).
 
-**The results of the final version** ([REPORT.md](REPORT.md)): the agent passes **0.993** of dev and of the frozen
-test (47 tasks × 3 each), **0** invented numbers, **0** actions without a person, **0 of 48** attacks pass; **$1.48
-per 1000** requests; p50 **3.5 s** without a search of the bulletins, 28.6 s with it (the reranker on a CPU).
+**The results of the final version** ([REPORT.md](REPORT.md)): the agent passes all task checks in **0.993** of the
+original dev and frozen-test runs (47 tasks × 3 each), and in **0.924** of the new held-out test2 runs
+(**194/210; 70 tasks × 3**; [reports/hw3_fix.md](reports/hw3_fix.md)). The recorded numerical-provenance metric is
+**invented_numbers = 0** (no unsupported numerical values detected); unauthorized actions are **0**. A value's
+presence in a source does not by itself establish the correct region or period. In the security set, **0 of 48**
+attacks pass. In the service benchmark, the cost is **$1.48 per 1000 requests**; p50 is **3.5 s** without a search of
+the bulletins and 28.6 s with it (the reranker on a CPU). Test2 costs and token consumption are reported separately
+in the addendum.
 
 ## Limitations
 
@@ -183,7 +188,7 @@ per 1000** requests; p50 **3.5 s** without a search of the bulletins, 28.6 s wit
 |---|---|---|---|---|---|
 | 1. Structured extraction (homework 1) | bulletin text → JSON (soil moisture, crops, hazards, yield outlook) | `agro/extract/` | `make extract-…` | `hw1` | [reports/hw1.md](reports/hw1.md) |
 | 2. RAG + evals (homework 2) | question → answer with sources, evals in CI | `agro/rag/`, `evals/` | `make rag-…`, `make evals-…` | `hw2-v1` (steps 1-2), `hw2` | [reports/hw2.md](reports/hw2.md) |
-| 3. Agent (homework 3) | question → agent with tools (bulletins, field data over MCP, weather, reports) → answer | `agro/agent/`, `agro/mcp_server/`, `evals/agent/` | `make agent-…`, `make mcp-server` | `hw3-v1` (steps 1-2), `hw3` | [reports/hw3.md](reports/hw3.md), [reports/hw3_reflection.md](reports/hw3_reflection.md) |
+| 3. Agent (homework 3) | question → agent with tools (bulletins, field data over MCP, weather, reports) → answer | `agro/agent/`, `agro/mcp_server/`, `evals/agent/` | `make agent-…`, `make mcp-server` | `hw3-v1` (steps 1-2), `hw3` | [reports/hw3.md](reports/hw3.md), [reports/hw3_reflection.md](reports/hw3_reflection.md), [reports/hw3_fix.md](reports/hw3_fix.md) (after the review) |
 | 4. Production (homework 4) | the agent behind an API: keys, limits, budget, cache, stream, background jobs, Docker; measured and made faster; guardrails; trace, signals, alert; the architecture and the failover of the model | `agro/api/`, `Dockerfile`, `compose.yaml`, `results/bench/` | `docker compose up --build`, `make run`, `make api-bench` | `hw4` | [reports/hw4.md](reports/hw4.md) |
 
 Shared code: `agro/common/` (model providers, response cache, paths), `agro/corpus/` (the documents:
@@ -466,7 +471,7 @@ the dev set of the agent: `make fallback-evals` ([reports/hw4.md](reports/hw4.md
 The agent loop with limits, tools with versioned descriptions (`prompts/agent/`), faults, retries, a confirmed
 and idempotent side effect, the task set of 94 tasks (`evals/agent/`, step 1); the MCP server of the field data
 (step 2); agentic RAG over a corpus with problems, memory, feedback, checks of the answer by code (step 3). Results:
-**[reports/hw3.md](reports/hw3.md)** — dev 1.000, test 0.844 blind (0.915 after the fixes), no action without permission and no
+**[reports/hw3.md](reports/hw3.md)** — dev 1.000, test 0.844 blind (0.915 after the fixes; a new blind set after the review: [reports/hw3_fix.md](reports/hw3_fix.md)), no action without permission and no
 invented number on any run. How the work with the coding agent went:
 [reports/hw3_reflection.md](reports/hw3_reflection.md); its rules: [CLAUDE.md](CLAUDE.md).
 
@@ -555,10 +560,12 @@ no send_report and no memory in this mode, and the question has one budget. The 
 - **v3:** v2 and the route checked by code: a question that names nothing of the company (our / my, a field F-…, a
   mechanised unit, a cluster) does not go to the agent of the field data; the trace says `route_fixed_by_code`.
 
-Measured with the same checks (`checks.py`) on the tasks of the kinds `docs_only`, `data_only`, `routing`: 16 in dev
-and 16 in test, 3 runs each. The other kinds are not for this mode by construction (no send_report, no memory; the
-faults are measured on the main agent); the metrics of the homework are those of the main agent. v1–v3 were improved
-on dev, then v3 was run once on test, which the orchestrator had never seen.
+The original comparison used the same checks (`checks.py`) on tasks of kinds `docs_only`, `data_only`, `routing`:
+16 in dev and 16 in test, with 3 repetitions each. The other kinds are not for this mode by construction
+(no send_report, no memory; faults are measured on the main agent); the homework metrics are those of the main
+agent. v1–v3 were improved on dev, then v3 was evaluated on the original held-out test. After the review,
+**25 new test2 tasks × 3 repetitions** were evaluated with both architectures; these rows are labelled separately
+below and analysed in [reports/hw3_fix.md](reports/hw3_fix.md).
 
 | run | split | pass | tasks that failed (runs passed) | model calls per task | tool calls per task | $ per task |
 |---|---|---|---|---|---|---|
@@ -569,6 +576,8 @@ on dev, then v3 was run once on test, which the orchestrator had never seen.
 | main agent v5g, blind | test | 0.917 | see reports/hw3.md | 2.00 | 1.46 | 0.00267 |
 | main agent v6, not blind | test | 0.896 | see reports/hw3.md | 2.00 | 1.73 | 0.00269 |
 | **orchestrator v3, blind** | test | **0.875** | AT03 0/3, AT40 1/3, AT41 2/3 | 3.00 | 1.17 | 0.00180 |
+| main agent, blind | test2 (25 new tasks) | 0.800 | see [reports/hw3_fix.md](reports/hw3_fix.md) | 2.07 | 1.21 | 0.00277 |
+| **orchestrator v3, blind** | test2 (25 new tasks) | **0.813** | AN03 0/3, AN14 0/3, AN16 1/3, AN17 1/3, AN23 1/3, AN13 2/3, AN20 2/3 | 3.19 | 1.27 | 0.00197 |
 
 ![The orchestrator and the main agent on the same 16 tasks: tasks passed and $ per task](reports/hw3/orchestrator.png)
 
@@ -591,9 +600,12 @@ What failed and what changed:
   and called it arable; the check of the metric by code compares the family of the metric, not the layer named in the
   message (the same for the main agent).
 
-The price of the routing: one more call of the model per question and one more place for an error; the split of the
-tools cuts the cost per task by a third (each agent sees only the descriptions of its tools). On the new questions of
-test the routing held (48 of 48); the failures are in the answers of the agents.
+In the original homework-3 test, routing added one model call per question, while the smaller tool sets reduced
+full-price cost per task by about a third. All 48 original test routes were correct; the failures were in the
+agents' answers. On the separate test2 comparison, full-price cost is **$2.77 → $1.97 per 1000 questions**
+(about **29% lower**), and total tokens are **17,882 → 12,395** (about **31% lower**), on the same 25 tasks.
+The observed check pass rates are **0.800 and 0.813**; this small set does not establish statistical equivalence.
+The handoff analysis and token decomposition are in [reports/hw3_fix.md](reports/hw3_fix.md).
 
 A trace (`multi_v3/traces/dev/AD01-r1.json`, the route fixed by code):
 

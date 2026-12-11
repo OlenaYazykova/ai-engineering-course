@@ -20,3 +20,19 @@ check the substance by the rules of the system, not one way of writing it.
 
 Over every saved run (1028 checks `must`) the decision changed in AT03 (27,863), AT12 («ціна не була
 зазначена») and AD40 (225 / 238 for 224.6 / 237.7), all from a failure to a pass; no pass became a failure.
+
+## test2 (11 December 2026, the review of homework 3)
+
+70 new tasks AN01–AN70 (`tasks_test2.jsonl`): the questions written by the author after the review, the same kinds
+and the 18 requirements with other fields, periods, places, documents and wordings; the expected numbers computed
+from the database of the MCP server, the answers of the bulletins from the corpus.
+
+The keys were checked on a trial run before the measurement (wordings of a right answer the rules did not accept):
+a refusal is also «недоступн…» and «не … вказано» with one or two words between; a direction "нижч|менш" /
+"вищ|більш" is also met by the sign of the deviation in %; AN30, AN33 also accept the sources or the topics instead
+of the word "bulletin"; AN43 does not take the point of a decimal number for the end of a sentence. Over every saved
+run of dev and test the general rules changed no decision.
+
+Then the set was frozen (commit «test2: 70 new tasks, frozen before the run», `scored_by` `4a03369a9e22…`) and run
+once × 3: the agent pass 0.924 (`results/test2/`), the orchestrator 0.813 on its 25 tasks (`results/multi_v3/`).
+The set is now used: a further change of the agent is measured on dev.
